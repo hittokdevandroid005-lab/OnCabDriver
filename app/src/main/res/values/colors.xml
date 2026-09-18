@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#000</color>
+    <color name="sign">#08FFD2</color>
+    <color name="teal_700">#FF018786</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    //Text color
+    <color name="primaryTextColor">#000000</color>
+    <color name="SecondaryTextColor">#292727</color>
+    <color name="textColorDarkGray">#1C1818</color>
+    //Gray
+    <color name="grey">#808080</color>
+    <color name="veryLightGray">#F3F3F3</color>
+    <color name="hintColor">#CAC8C8</color>
+    <color name="light_red">#FF5858</color>
+    <color name="dark_blue">#002F55</color>
+    <color name="green">#3FA543</color>
+    <color name="yellow">#EAB20B</color>
+    <color name="blue">#038BF6</color>
+    <color name="new_gray">#C5C1C1</color>
+
+    <color name="red1">#F34D51</color>
+    <color name="light_grey_02">#F1F1F1</color>
+
+    <color name="categoryBackgroundBlack">#0D0D0D</color>
+    <color name="darkTextColor">#676262</color>
+    <color name="teal">#008069</color>
+
+    <color name="lightGray">#CACACA</color>
+    <color name="pink">#FF014F</color>
+    <color name="light_black">#262626</color>
+    <color name="black_text_01">#272727</color>
+
+    <!-- Adaptive Colors -->
+    <color name="appBackgroundColor">@color/veryLightGray</color>
+    <color name="appSurfaceColor">@color/white</color>
+    <color name="mainTextColor">@color/primaryTextColor</color>
+    <color name="secondaryTextColor">@color/SecondaryTextColor</color>
+    <color name="cardBackgroundColor">@color/white</color>
+    <color name="dividerColor">#E0E0E0</color>
+    <color name="inputBorderColor">#666666</color>
+    <color name="itemBackgroundColor">@color/white</color>
+    <color name="balanceCardColor">@color/black</color>
+    <color name="iconCircleColor">#E4E4E4</color>
+    <color name="cardStrokeColor">#00000000</color>
+
+    <!-- Wallet Redesign Colors -->
+    <color name="wallet_teal">#4EF0C5</color>
+    <color name="reward_yellow">#EAB20B</color>
+    <color name="card_dark">#161618</color>
+    <color name="invite_card_bg">#211B10</color>
+    <color name="wallet_black">#0D0D0D</color>
+</resources>

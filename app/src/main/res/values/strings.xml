@@ -1,0 +1,57 @@
+<resources>
+    <string name="app_name">onCab Partner</string>
+    <string name="login">Login</string>
+    <string name="verify">Verify</string>
+<!--    <string name="google_maps_key">AIzaSyCJKwxaSS0glDtxXMX37uHX_KHUEleCMk0</string>-->
+    <string name="google_maps_key">AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M</string>
+    <string name="register">Register</string>
+    <string name="mobile_number">Mobile Number</string>
+    <string name="refferearn">Refer &#x26; Earn</string>
+    <string name="cancel_reset">Cancel &#x26; Reset</string>
+    <string name="passbook">Passbook &#x26; Cancel Check</string>
+    <string name="question1">1. Is your name mentioned in the Registration Certificate as the vehicle owner?</string>
+    <string name="signUpWithPhone"><font color="#000000">Sign up to begin your journey with</font> <font color="#FF03DAC5">OnCab</font><font color="#000000"> and start earning</font></string>
+
+    <string name="desc02">Now login using your register mobile number. Click <font color="#FF5858"><b>OK</b></font> button for proceed.</string>
+    <!-- TODO: Remove or change this placeholder text -->
+    <string name="hello_blank_fragment">Hello blank fragment</string>
+    <string name="blue_book_number_and_image">Blue book number &#x26; image</string>
+    <string name="car_insurance_no_and_photo">Car insurance no &#x26; photo</string>
+    <string name="purchase_date_and_expiry_date">Purchase date &#x26; Expiry date</string>
+    <string name="success_msg"><font color="#FF9801">Congratulation!!</font><font color="#000000"> , you have completed your trip successfully</font></string>
+    <string name="logout_string">Click <font color="#FF5858"><b>YES</b></font> button if you want to logout, or click <font color="#000000"><b>CANCEL</b></font> button if not.</string>
+
+    <string-array name="months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+    </string-array>
+
+
+    <string name="verification_code">Verification Code</string>
+    <string name="please_type_the_verification_code_sent_to">Please type the verification code sent to</string>
+    <string name="don_t_receive_the_otp">Don\'t receive the OTP?</string>
+    <string name="resend_otp">RESEND OTP</string>
+    <string name="validate">VALIDATE</string>
+    <string name="recharge_now">Recharge Now</string>
+    <string name="termcondition"><![CDATA[Terms & Condition]]></string>
+    <!--<string name="api_key">AIzaSyCJKwxaSS0glDtxXMX37uHX_KHUEleCMk0</string>-->
+    <string name="api_key">AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M</string>
+    <string name="authorized_letter_label">Authorized Letter</string>
+    <string name="upload_authorized_letter_hint">Upload authorized letter</string>
+    <string name="select_image_from">Select Image From</string>
+    <string name="camera">Camera</string>
+    <string name="gallery">Gallery</string>
+
+    <!-- Facebook (Meta) SDK Config -->
+    <string name="facebook_app_id">2043979356204327</string>
+    <string name="fb_login_protocol_scheme">2043979356204327</string>
+    <string name="facebook_client_token">2d56fbf907040c31d6b87140d8af1c2e</string>
+
+</resources>

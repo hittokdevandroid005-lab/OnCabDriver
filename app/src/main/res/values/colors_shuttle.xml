@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shuttle/Bus Specific Colors (Category ID 6) -->
+    <color name="shuttle_primary">#4F46E5</color>
+    <color name="shuttle_primary_dark">#3730A3</color>
+    <color name="shuttle_primary_light">#EEF2FF</color>
+    <color name="shuttle_secondary">#6366F1</color>
+    <color name="shuttle_background">#F8FAFC</color>
+    <color name="shuttle_surface">#FFFFFF</color>
+    <color name="shuttle_text_main">#111827</color>
+    <color name="shuttle_text_secondary">#4B5563</color>
+    <color name="shuttle_status_online">#10B981</color>
+    <color name="shuttle_status_offline">#EF4444</color>
+    <color name="shuttle_accent">#EEF2FF</color>
+    <color name="shuttle_divider">#E5E7EB</color>
+    <color name="shuttle_card_bg">#F9FAFB</color>
+</resources>

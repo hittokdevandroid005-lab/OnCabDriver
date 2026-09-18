@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:cardCornerRadius="28dp"
+    android:layout_margin="30dp"
+    app:cardElevation="16dp"
+    app:cardBackgroundColor="@android:color/white">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:gravity="center">
+
+        <!-- Lottie Animation for visual guidance -->
+        <com.airbnb.lottie.LottieAnimationView
+            android:id="@+id/lottieStatus"
+            android:layout_width="120dp"
+            android:layout_height="120dp"
+            app:lottie_rawRes="@raw/pulse"
+            app:lottie_autoPlay="true"
+            app:lottie_loop="true" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Confirm Arrival"
+            android:textAlignment="center"
+            android:textColor="#111827"
+            android:textSize="22sp"
+            android:fontFamily="@font/roboto_bold"
+            android:layout_marginTop="8dp"/>
+
+        <!-- Multi-language instructions -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginTop="20dp"
+            android:gravity="center">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Have you reached the pickup location?"
+                android:textAlignment="center"
+                android:textColor="#4B5563"
+                android:textSize="15sp"
+                android:fontFamily="@font/roboto_medium"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="क्या आप पिकअप स्थान पर पहुंच गए हैं?"
+                android:textAlignment="center"
+                android:textColor="#6B7280"
+                android:textSize="14sp"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/roboto"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="আপনি কি পিকআপ স্থানে পৌঁছেছেন?"
+                android:textAlignment="center"
+                android:textColor="#6B7280"
+                android:textSize="14sp"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/roboto"/>
+
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnYesArrival"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="32dp"
+            android:text="YES, I AM HERE"
+            android:textAllCaps="true"
+            android:textColor="@android:color/white"
+            android:fontFamily="@font/roboto_bold"
+            app:backgroundTint="#10B981"
+            app:cornerRadius="16dp"
+            app:elevation="4dp"/>
+
+        <TextView
+            android:id="@+id/btnNoOpenMaps"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:padding="12dp"
+            android:text="NO, OPEN GOOGLE MAPS"
+            android:textColor="#EF4444"
+            android:textSize="14sp"
+            android:fontFamily="@font/roboto_bold"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"/>
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

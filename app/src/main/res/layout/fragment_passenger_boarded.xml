@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="@color/appBackgroundColor">
+
+    <View android:layout_width="match_parent" android:layout_height="24dp" android:background="@android:color/transparent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="8dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Passenger Boarded"
+            android:textSize="20sp"
+            android:textColor="@color/black" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Boarding Confirmed!"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/secondaryTextColor" />
+
+        <Button
+            android:id="@+id/btn_next_passenger"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="NEXT PASSENGER"
+            android:layout_marginTop="16dp"
+            android:backgroundTint="@color/yellow"
+            android:textColor="@color/white"
+            android:textAllCaps="true"
+            android:stateListAnimator="@null"
+            android:background="@drawable/yellow_button_background01" />
+
+    </LinearLayout>
+
+</LinearLayout>

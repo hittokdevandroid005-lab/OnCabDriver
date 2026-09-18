@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:padding="8dp">
+
+    <!-- Use a simple FrameLayout with circular background instead of MaterialCardView to avoid theme crashes in Services -->
+    <FrameLayout
+        android:id="@+id/logo_container"
+        android:layout_width="70dp"
+        android:layout_height="70dp"
+        android:background="@drawable/circle"
+        android:backgroundTint="@color/white"
+        android:elevation="6dp">
+
+        <ImageView
+            android:id="@+id/logo_icon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="0.5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/adobe_express_file"
+            android:contentDescription="OnCab Logo" />
+
+    </FrameLayout>
+
+</FrameLayout>

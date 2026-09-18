@@ -1,0 +1,443 @@
+{
+  "project_info": {
+    "project_number": "1007262925220",
+    "firebase_url": "https://hittok-17f77-default-rtdb.firebaseio.com",
+    "project_id": "hittok-17f77",
+    "storage_bucket": "hittok-17f77.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:72005716cdc3534f770131",
+        "android_client_info": {
+          "package_name": "com.cabbooking.oncabuser"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-9rrdeimee8in76n2jrsisu49k8na31pb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cabbooking.oncabuser",
+            "certificate_hash": "4b0bde79bd4e7c89cd5977e242241b0622610e89"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:fb22040f539c19e2770131",
+        "android_client_info": {
+          "package_name": "com.hitpay.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-p8mjkdntr3dl9kq6etvhaau8ko3fukdu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hitpay.app",
+            "certificate_hash": "b69119c53b3e33a5b80da6ac700316b42de89a71"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:93bc43022735cb6a770131",
+        "android_client_info": {
+          "package_name": "com.hittok.shortvideo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-drfbjqqnrssq7b8l4gcj6qh7gu49pj1r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hittok.shortvideo",
+            "certificate_hash": "0325a088a8a043090a14a763fcfd75ebbbe2559f"
+          }
+        },
+        {
+          "client_id": "1007262925220-opoqgjag1ljv16fbnejid8k7cm2k4sqf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hittok.shortvideo",
+            "certificate_hash": "161c487f81e4c9c8f2ba1ffc69a4f1ec5f4011b7"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:51865514d4e42faa770131",
+        "android_client_info": {
+          "package_name": "com.hitway.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-gjv0s1t07gqon4n5kfggm08smaftjq6c.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hitway.app",
+            "certificate_hash": "a7673a4dff3a18b8d16283d3f3d421274f58f376"
+          }
+        },
+        {
+          "client_id": "1007262925220-qvdnk9dkh7v37vko1inaoe6mrrdvp1rk.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hitway.app",
+            "certificate_hash": "161c487f81e4c9c8f2ba1ffc69a4f1ec5f4011b7"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:ab4e1b2396e7ea78770131",
+        "android_client_info": {
+          "package_name": "com.oncab.driver"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-2t195s9bbgvqes5k2mv1hpb5uf8j8no4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.driver",
+            "certificate_hash": "4f48cdfa5e4733ee5d1784172525502602dbd2be"
+          }
+        },
+        {
+          "client_id": "1007262925220-f72898gimaktsobi11d0q4f9n4rh0vtg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.driver",
+            "certificate_hash": "e3d0d83d62a23a5ae3d535f364a12ffc83f34126"
+          }
+        },
+        {
+          "client_id": "1007262925220-p63vqnhqpkuknq9u7legukp8jl849qqi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.driver",
+            "certificate_hash": "4b0bde79bd4e7c89cd5977e242241b0622610e89"
+          }
+        },
+        {
+          "client_id": "1007262925220-tevc8odage1um67foh0sgqvnu3h9g1ju.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.driver",
+            "certificate_hash": "f8aa9d3cffe7f5d6a2392687df07ef49ce243025"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:b64e1382ef372ebe770131",
+        "android_client_info": {
+          "package_name": "com.oncab.user"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-3mkk5gdsd98s5ii4o37d1iiic9ffhqo7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.user",
+            "certificate_hash": "161c487f81e4c9c8f2ba1ffc69a4f1ec5f4011b7"
+          }
+        },
+        {
+          "client_id": "1007262925220-dpq8sd4u8dc758fmlougjolbr4b823bc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.user",
+            "certificate_hash": "e3d0d83d62a23a5ae3d535f364a12ffc83f34126"
+          }
+        },
+        {
+          "client_id": "1007262925220-v49oo9v6b8dl4lidjsij944aro3fees5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.oncab.user",
+            "certificate_hash": "4f48cdfa5e4733ee5d1784172525502602dbd2be"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:7a205d6a6f607441770131",
+        "android_client_info": {
+          "package_name": "com.qboxus.tictic"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-voqnd7smgistnf0j2lakjt9jo15j93rm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.qboxus.tictic",
+            "certificate_hash": "161c487f81e4c9c8f2ba1ffc69a4f1ec5f4011b7"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1007262925220:android:084ed41246d7c1ad770131",
+        "android_client_info": {
+          "package_name": "com.travli.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1007262925220-51ql4bai002v5hs7f06iatqshe8k70e3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.travli.app",
+            "certificate_hash": "167b2ed16bc581d41d4a5295f9bc101eb96041cb"
+          }
+        },
+        {
+          "client_id": "1007262925220-e2oat6s745u0c62sjhg7r6u63nvlh33o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5Jo2sWSApjLojgYNdSgyICND-t3Gzb5M"
+        },
+        {
+          "current_key": "AIzaSyAcqyXZP3Y4xhDx9pQEjfRRIndvfeXO--c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007262925220-0jp4u567ogqqsqggo2n2p03cup3r5pvm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1007262925220-ej0eiehpd2tdbtvm5l3eo2jukajo3ep4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hittok.shortvideo"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

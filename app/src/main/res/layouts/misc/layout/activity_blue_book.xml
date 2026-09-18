@@ -1,0 +1,416 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    tools:context=".ui.registration.BlueBookActivity">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/cardBackgroundColor"
+        android:elevation="0dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/cardBackgroundColor"
+            app:title=""
+            app:elevation="0dp"
+            android:visibility="visible"/>
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/appBackgroundColor"
+        app:layout_constraintTop_toBottomOf="@id/appBar"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:scrollbars="none"
+            android:scrollIndicators="none"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/nextFab">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="1dp"
+                android:padding="16dp"
+                android:paddingBottom="80dp">
+
+                <!-- TITLE -->
+                <TextView
+                    android:text="Upload Blue Book"
+                    android:textSize="22sp"
+                    android:textStyle="bold"
+                    android:textAlignment="center"
+                    android:textColor="@color/mainTextColor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"/>
+
+                <TextView
+                    android:text="Add clear images of front &amp; back"
+                    android:textSize="14sp"
+                    android:textAlignment="center"
+                    android:textColor="@color/secondaryTextColor"
+                    android:layout_marginBottom="16dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"/>
+
+                <!-- FRONT CARD -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardBlueFront"
+                    android:layout_width="match_parent"
+                    android:layout_height="180dp"
+                    android:layout_marginBottom="16dp"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="1dp">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="#CAE6CB">
+
+                        <!-- PLACEHOLDER -->
+                        <LinearLayout
+                            android:id="@+id/layoutFront"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:src="@drawable/camera"/>
+
+                            <TextView
+                                android:text="Upload Front"
+                                android:layout_height="wrap_content"
+                                android:layout_width="wrap_content"
+                                android:textSize="14sp"/>
+                        </LinearLayout>
+
+                        <!-- IMAGE -->
+                        <ImageView
+                            android:id="@+id/imgBlueFront"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone"
+                            />
+
+                        <!--<LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="end|top"
+                            android:orientation="vertical"
+                            android:padding="8dp">
+
+                            <ImageView
+                                android:id="@+id/checkFront"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginBottom="8dp"
+                                android:background="@drawable/circle"
+                                android:backgroundTint="@color/green"
+                                android:padding="4dp"
+                                android:src="@drawable/checklist"
+                                android:visibility="gone"
+                                app:tint="@color/white" />
+
+                            <ImageView
+                                android:id="@+id/removeFront"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:background="@drawable/circle"
+                                android:backgroundTint="@color/light_red"
+                                android:padding="6dp"
+                                android:src="@drawable/close"
+                                android:visibility="gone"
+                                app:tint="@color/white" />
+                        </LinearLayout>-->
+
+                        <!-- PROGRESS -->
+                        <FrameLayout
+                            android:id="@+id/progressFront"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="#80000000"
+                            android:visibility="gone">
+
+                            <ProgressBar
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:layout_gravity="center"/>
+                        </FrameLayout>
+
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- BACK CARD -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardBlueBack"
+                    android:layout_width="match_parent"
+                    android:layout_height="180dp"
+                    android:layout_marginBottom="16dp"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="1dp">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="#CAE6CB">
+
+                        <LinearLayout
+                            android:id="@+id/layoutBack"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:src="@drawable/camera"/>
+
+                            <TextView
+                                android:text="Upload Back"
+                                android:layout_height="wrap_content"
+                                android:layout_width="wrap_content"
+                                android:textSize="14sp"/>
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/imgBlueBack"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone" />
+
+                        <!--<LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="end|top"
+                            android:orientation="vertical"
+                            android:padding="8dp">
+
+                            <ImageView
+                                android:id="@+id/checkBack"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:src="@drawable/checklist"
+                                android:background="@drawable/circle"
+                                android:backgroundTint="@color/green"
+                                app:tint="@color/white"
+                                android:padding="4dp"
+                                android:visibility="gone"
+                                android:layout_marginBottom="8dp"/>
+
+                            <ImageView
+                                android:id="@+id/removeBack"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:src="@drawable/close"
+                                android:background="@drawable/circle"
+                                android:backgroundTint="@color/light_red"
+                                app:tint="@color/white"
+                                android:padding="6dp"
+                                android:visibility="gone"/>
+                        </LinearLayout>-->
+
+                        <FrameLayout
+                            android:id="@+id/progressBack"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="#80000000"
+                            android:visibility="gone">
+
+                            <ProgressBar
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:layout_gravity="center"/>
+                        </FrameLayout>
+
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ENGINE NUMBER -->
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+
+                    app:boxBackgroundMode="outline"
+                    app:boxBackgroundColor="@android:color/white"
+
+                    app:boxStrokeColor="@color/text_input_stroke"
+                    app:boxStrokeWidth="0.5dp"
+                    app:boxStrokeWidthFocused="0.9dp"
+
+                    app:boxCornerRadiusTopStart="8dp"
+                    app:boxCornerRadiusTopEnd="8dp"
+                    app:boxCornerRadiusBottomStart="8dp"
+                    app:boxCornerRadiusBottomEnd="8dp"
+
+                    app:hintTextColor="@android:color/black">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etEngineNumber"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Enter Engine Number"
+                        android:gravity="center"
+
+                        android:inputType="textCapCharacters"
+                        android:maxLength="17"
+                        android:maxLines="1"
+
+                        android:fontFamily="@font/roboto_medium"
+                        android:textColor="@color/mainTextColor"
+                        android:textColorHint="#757373"
+                        android:textSize="16sp"/>
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <!-- CHASSIS NUMBER -->
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+
+                    app:boxBackgroundMode="outline"
+                    app:boxBackgroundColor="@android:color/white"
+                    app:boxStrokeColor="@color/text_input_stroke"
+                    app:boxStrokeWidth="0.5dp"
+                    app:boxStrokeWidthFocused="0.9dp"
+
+                    app:boxCornerRadiusTopStart="8dp"
+                    app:boxCornerRadiusTopEnd="8dp"
+                    app:boxCornerRadiusBottomStart="8dp"
+                    app:boxCornerRadiusBottomEnd="8dp"
+
+                    app:hintTextColor="@android:color/black">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etChassisNumber"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Enter Chassis Number"
+
+                        android:textColor="@color/mainTextColor"
+                        android:textColorHint="#757373"
+                        android:textSize="16sp"
+                        android:fontFamily="@font/roboto_medium"
+
+                        android:inputType="textCapCharacters"
+                        android:maxLength="17"
+                        android:maxLines="1"
+                        android:gravity="center" />
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+            </LinearLayout>
+
+        </ScrollView>
+
+        <!-- Skip Button (visible only for E-Rickshaw) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSkip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="16dp"
+            android:text="Skip"
+            android:textSize="16sp"
+            android:textColor="@color/mainTextColor"
+            android:visibility="gone"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            app:strokeColor="@color/mainTextColor"
+            app:strokeWidth="1dp"
+            app:cornerRadius="24dp"
+            app:layout_constraintBottom_toBottomOf="@+id/nextFab"
+            app:layout_constraintTop_toTopOf="@+id/nextFab"
+            app:layout_constraintStart_toStartOf="parent"/>
+
+        <!-- FAB -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_margin="16dp"
+            android:layout_marginBottom="16dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/nextFab"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:src="@drawable/next"
+                app:backgroundTint="@color/mainTextColor"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:tint="@color/cardBackgroundColor" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="Next"
+                android:textStyle="bold"
+                android:textColor="@color/mainTextColor"
+                android:textSize="14sp"/>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_margin="16dp"
+            android:layout_marginBottom="16dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent">
+            <!-- FAB -->
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/previousFab"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:src="@drawable/previous"
+                app:backgroundTint="@color/mainTextColor"
+                app:tint="@color/cardBackgroundColor"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="Previous"
+                android:textStyle="bold"
+                android:textColor="@color/mainTextColor"
+                android:textSize="14sp"/>
+
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

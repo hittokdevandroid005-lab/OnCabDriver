@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="appBackgroundColor">#121212</color>
+    <color name="appSurfaceColor">#1E1E1E</color>
+    <color name="mainTextColor">#FFFFFF</color>
+    <color name="secondaryTextColor">#B0B0B0</color>
+    <color name="cardBackgroundColor">#1E1E1E</color>
+    <color name="dividerColor">#4DFFFFFF</color>
+    <color name="inputBorderColor">#999999</color>
+    <color name="itemBackgroundColor">#262626</color>
+    <color name="balanceCardColor">#1E1E1E</color>
+    <color name="iconCircleColor">#E4E4E4</color>
+    <color name="cardStrokeColor">#333333</color>
+</resources>

@@ -1,0 +1,149 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.android.libraries.mapsplatform.secrets-gradle-plugin'
+    id 'com.google.gms.google-services'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    compileSdk 37
+    namespace "com.oncab.driver"
+    defaultConfig {
+        applicationId "com.oncab.driver"
+        minSdk 23
+        targetSdk 36
+        versionCode 57
+        versionName "1.2.22"
+
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
+    sourceSets {
+        main {
+            res.srcDirs = [
+                'src/main/res/layouts/registration',
+                'src/main/res/layouts/main',
+                'src/main/res/layouts/wallet',
+                'src/main/res/layouts/referral',
+                'src/main/res/layouts/booking',
+                'src/main/res/layouts/misc',
+                'src/main/res'
+            ]
+        }
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField "String", "SERVER_URL", '"https://oncab.in/control/api"'
+        }
+
+        release {
+           buildConfigField "String", "SERVER_URL", '"https://oncab.in/control/api"'
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig = true
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
+    androidResources {
+        ignoreAssetsPattern '!unused:unused:*~'
+    }
+}
+
+dependencies {
+
+    implementation 'androidx.activity:activity-ktx:1.8.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.google.android.material:material:1.13.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    implementation 'com.google.android.gms:play-services-maps:19.0.0'
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+    implementation "com.google.android.libraries.places:places:3.5.0"
+    implementation 'androidx.activity:activity:1.8.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.0'
+
+    implementation 'pl.droidsonroids.gif:android-gif-drawable:1.2.29'
+
+    implementation "com.airbnb.android:lottie:6.7.1"
+    implementation 'de.hdodenhof:circleimageview:3.1.0'
+    implementation 'com.google.android.material:material:1.13.0'
+    implementation 'de.hdodenhof:circleimageview:3.1.0'
+    implementation 'io.github.chaosleung:pinview:1.4.4'
+    implementation 'com.razorpay:checkout:1.6.41'
+
+
+    implementation platform('com.google.firebase:firebase-bom:34.15.0')
+
+    // Add the dependencies for the Firebase Cloud Messaging and Analytics libraries
+    // When using the BoM, you don't specify versions in Firebase library dependencies
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-installations'
+    implementation 'com.google.firebase:firebase-messaging-directboot'
+    implementation 'com.google.firebase:firebase-database'
+
+    implementation 'com.github.bumptech.glide:glide:4.12.0'
+
+    implementation 'com.karumi:dexter:6.2.3'
+    implementation 'com.jakewharton.timber:timber:5.0.1'
+
+    // Shimmer Effect
+    implementation 'com.facebook.shimmer:shimmer:0.5.0'
+
+    // Retrofit & OkHttp
+    implementation 'com.squareup.retrofit2:retrofit:2.9.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.11.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.11.0'
+
+    implementation 'com.facebook.android:facebook-android-sdk:latest.release'
+
+    // ZXing barcode scanner (for QR scanning in shuttle flow)
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.google.zxing:core:3.5.0'
+
+    // Coroutines & Lifecycle
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.6.2'
+
+    // Secure SharedPreferences
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+
+    // Google Play In-App Updates
+    implementation 'com.google.android.play:app-update:2.1.0'
+    implementation 'com.google.android.play:app-update-ktx:2.1.0'
+}
+
