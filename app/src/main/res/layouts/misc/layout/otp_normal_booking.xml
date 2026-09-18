@@ -6,7 +6,7 @@
     android:paddingHorizontal="14dp"
     android:paddingTop="12dp"
     android:paddingBottom="32dp"
-    android:background="@color/white"
+    android:background="@drawable/no_rides"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <TextView

@@ -219,33 +219,49 @@ class AcceptActivity : AppCompatActivity(), OnMapReadyCallback, TaskLoadedCallba
         val btnMain = findViewById<AppCompatButton>(R.id.btnMainAction)
         val callBtn = findViewById<View>(R.id.call)
         val chatBtn = findViewById<View>(R.id.chat)
+        val tvStatus = findViewById<TextView>(R.id.tvStepTrip)
+        val tvNavLabel = findViewById<TextView>(R.id.tvNavLabel)
+        val tvGuidance = findViewById<TextView>(R.id.tvGuidance)
+        val cancelBtn = findViewById<View>(R.id.cancelRide)
         
         sharedPreferences.edit().putInt("current_trip_status", localTripStep).apply()
 
         when (localTripStep) {
             0 -> {
+                tvStatus.text = "PICKUP"
+                tvNavLabel.text = "GO TO PICKUP"
+                tvGuidance.text = "Drive to passenger's pickup location"
+                
                 btnMain.text = "I HAVE ARRIVED"
-                btnMain.setBackgroundColor(Color.parseColor("#4CAF50"))
+                btnMain.setBackgroundColor(Color.parseColor("#10B981")) // Green
                 btnMain.setOnClickListener { 
-                    localTripStep = 1 
-                    updateStatusUI() 
-                    notifyServerArrived()
+                    showArrivalConfirmationDialog()
                 }
                 callBtn.visibility = View.VISIBLE
                 chatBtn.visibility = View.VISIBLE
+                cancelBtn.visibility = View.VISIBLE
             }
             1 -> {
+                tvStatus.text = "ARRIVED"
+                tvNavLabel.text = "RE-CENTER"
+                tvGuidance.text = "Ask passenger for the 4-digit PIN"
+                
                 btnMain.text = "START TRIP (ASK OTP)"
-                btnMain.setBackgroundColor(Color.parseColor("#FF9800"))
+                btnMain.setBackgroundColor(Color.parseColor("#FF9800")) // Orange
                 btnMain.setOnClickListener { showOtpDialog() }
                 callBtn.visibility = View.VISIBLE
                 chatBtn.visibility = View.VISIBLE
+                cancelBtn.visibility = View.VISIBLE
             }
             2 -> {
+                tvStatus.text = "ON TRIP"
+                tvNavLabel.text = "GO TO DROPOFF"
+                tvGuidance.text = "Driving to passenger's destination"
+                
                 btnMain.text = "COMPLETE TRIP"
-                btnMain.setBackgroundColor(Color.parseColor("#2196F3"))
+                btnMain.setBackgroundColor(Color.parseColor("#10B981"))
                 btnMain.setOnClickListener { getCompleteDialog() }
-                findViewById<View>(R.id.cancelRide).visibility = View.GONE
+                cancelBtn.visibility = View.GONE
                 callBtn.visibility = View.VISIBLE
                 chatBtn.visibility = View.GONE
             }
@@ -786,6 +802,30 @@ class AcceptActivity : AppCompatActivity(), OnMapReadyCallback, TaskLoadedCallba
         }
     }
 
+    private fun showArrivalConfirmationDialog() {
+        val layoutView = layoutInflater.inflate(R.layout.dialog_confirm_arrival, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(layoutView)
+            .setCancelable(true)
+            .create()
+
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        layoutView.findViewById<View>(R.id.btnYesArrival)?.setOnClickListener {
+            dialog.dismiss()
+            localTripStep = 1 
+            updateStatusUI() 
+            notifyServerArrived()
+        }
+
+        layoutView.findViewById<View>(R.id.btnNoOpenMaps)?.setOnClickListener {
+            dialog.dismiss()
+            goToMap()
+        }
+
+        dialog.show()
+    }
+
     private fun getCompleteDialog() {
         val layoutView = layoutInflater.inflate(R.layout.ride_complete_confirmation, null)
         val dialog = AlertDialog.Builder(this).setView(layoutView).create()
@@ -960,24 +1000,73 @@ class AcceptActivity : AppCompatActivity(), OnMapReadyCallback, TaskLoadedCallba
     override fun onMapReady(googleMap: GoogleMap) {
         mMap = googleMap
         mMap?.uiSettings?.isMyLocationButtonEnabled = true
+        
+        // Custom Info Window for illiterate drivers
+        mMap?.setInfoWindowAdapter(object : GoogleMap.InfoWindowAdapter {
+            override fun getInfoWindow(marker: Marker): View? = null
+            override fun getInfoContents(marker: Marker): View {
+                val infoView = layoutInflater.inflate(R.layout.custom_info_window, null)
+                val tvTitle = infoView.findViewById<TextView>(R.id.tvTitle)
+                val tvSnippet = infoView.findViewById<TextView>(R.id.tvSnippet)
+                
+                val title = marker.title ?: ""
+                if (title.contains(":")) {
+                    val parts = title.split(":", limit = 2)
+                    tvTitle.text = parts[0].trim()
+                    tvSnippet.text = parts[1].trim()
+                    tvSnippet.visibility = View.VISIBLE
+                } else {
+                    tvTitle.text = title
+                    tvSnippet.visibility = View.GONE
+                }
+                return infoView
+            }
+        })
+
         mMap?.setOnMapClickListener { goToMap() }
-        updateMarkers(); focusCamera(); updateRoute()
+        updateMarkers()
+        updateRoute()
     }
 
     private fun updateMarkers() {
         if (mMap == null) return
+        
+        val pickupAddr = sharedPreferences.getString("source", "Pickup Location") ?: "Pickup Location"
+        val dropoffAddr = sharedPreferences.getString("destination", "Dropoff Location") ?: "Dropoff Location"
+
         if (pickupMarker == null && sLat != 0.0) {
-            pickupMarker = mMap?.addMarker(MarkerOptions().position(LatLng(sLat, sLong)).title("Pickup").icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN)))
+            pickupMarker = mMap?.addMarker(MarkerOptions()
+                .position(LatLng(sLat, sLong))
+                .title("PICKUP: $pickupAddr")
+                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)))
         }
+        
         if (dropoffMarker == null && dLat != 0.0) {
-            dropoffMarker = mMap?.addMarker(MarkerOptions().position(LatLng(dLat, dLong)).title("Dropoff").icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)))
+            dropoffMarker = mMap?.addMarker(MarkerOptions()
+                .position(LatLng(dLat, dLong))
+                .title("DROP: $dropoffAddr")
+                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)))
         }
+
+        // Show info window for current target
+        if (localTripStep < 2) {
+            pickupMarker?.showInfoWindow()
+        } else {
+            dropoffMarker?.showInfoWindow()
+        }
+
         val dLt = (sharedPreferences.getString("latitude", "0.0") ?: "0.0").toDouble()
         val dLn = (sharedPreferences.getString("longitude", "0.0") ?: "0.0").toDouble()
         if (dLt != 0.0) {
             driverMarker?.remove()
-            driverMarker = mMap?.addMarker(MarkerOptions().position(LatLng(dLt, dLn)).title("You").icon(BitmapDescriptorFactory.fromResource(R.drawable.location_marker_new)))
+            // Driver is ALWAYS GREEN for better recognition
+            driverMarker = mMap?.addMarker(MarkerOptions()
+                .position(LatLng(dLt, dLn))
+                .title("YOU")
+                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN)))
         }
+        
+        focusCamera()
     }
 
     private fun focusCamera() {
