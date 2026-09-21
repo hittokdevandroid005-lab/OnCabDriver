@@ -33,6 +33,7 @@ import com.oncab.driver.Network.ApiClient
 import com.oncab.driver.Network.Urls
 import com.oncab.driver.R
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 @SuppressLint("CustomSplashScreen")
 class SplashActivity : BaseActivity() {
@@ -110,14 +111,6 @@ class SplashActivity : BaseActivity() {
         val driverId = prefsManager.driverId
 
         if (isLogin && driverId.isNotEmpty() && sessionManager.isLoggedIn()) {
-            // Check session expiry
-            if (sessionManager.isSessionExpired()) {
-                Log.e("SPLASH", "Session expired locally. Requiring re-login.")
-                sessionManager.clearSession()
-                startActivity(Intent(this, LandingActivity::class.java))
-                finish()
-                return
-            }
 
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
 
@@ -304,25 +297,59 @@ class SplashActivity : BaseActivity() {
 
     private fun proceedToNextActivity() {
         val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
+        val sessionManager = com.oncab.driver.Classes.SessionManager(this)
         val isLogin = prefsManager.isLogin
-        val currentOrderId = prefsManager.currentOrderId
+        val driverId = prefsManager.driverId
         val vehicleTypeId = prefsManager.vehicleTypeId
 
-        if (isLogin) {
-            if (currentOrderId.isNotEmpty() && vehicleTypeId != "6") {
-                // Redirect straight to active trip screen (Cabs only)
-                val intent = Intent(this, AcceptActivity::class.java).apply {
-                    putExtra("order_id", currentOrderId)
-                    putExtra("driver_stack_id", prefsManager.driverStackId)
+        if (isLogin && sessionManager.isLoggedIn()) {
+            // Check for active order even if local prefs are empty (Recovery from Clear Data)
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val response = ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
+                    val respStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
+                    
+                    withContext(Dispatchers.Main) {
+                        if (respStr.isNotEmpty()) {
+                            val json = JSONObject(respStr)
+                            if (json.optString("status") == "200") {
+                                val data = json.optJSONObject("data")
+                                if (data != null) {
+                                    val orderId = data.optString("order_id", "").replace("#", "").replace("/", "").trim()
+                                    if (orderId.isNotEmpty() && orderId != "null") {
+                                        // Restore order details into PrefsManager for seamless recovery
+                                        prefsManager.currentOrderId = orderId
+                                        prefsManager.customerName = data.optString("name", "Customer")
+                                        prefsManager.userMobile = data.optString("user_mobile", "")
+                                        prefsManager.source = data.optString("source", "")
+                                        prefsManager.destination = data.optString("destination", "")
+                                        prefsManager.amount = data.optString("amount", "0")
+                                        prefsManager.sLat = data.optString("s_lat", "0.0")
+                                        prefsManager.sLong = data.optString("s_long", "0.0")
+                                        prefsManager.dLat = data.optString("d_lat", "0.0")
+                                        prefsManager.dLong = data.optString("d_long", "0.0")
+                                        
+                                        // Map status to localTripStep (Assuming server has status 0, 1, 2 etc)
+                                        // or determine based on 'status' string if provided
+                                        
+                                        val intent = Intent(this@SplashActivity, AcceptActivity::class.java).apply {
+                                            putExtra("order_id", orderId)
+                                        }
+                                        startActivity(intent)
+                                        finish()
+                                        return@withContext
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Normal flow if no active ride found
+                        navigateToDashboard(vehicleTypeId)
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) { navigateToDashboard(vehicleTypeId) }
                 }
-                startActivity(intent)
-            } else if (vehicleTypeId == "6") {
-                // Bus drivers should land in BusActivity (shuttle flow)
-                startActivity(Intent(this, BusActivity::class.java))
-            } else {
-                startActivity(Intent(this, Dashboard::class.java))
             }
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         } else {
             val pendingActivityName = sharedPreferences.getString("pending_registration_activity", "")
             if (!pendingActivityName.isNullOrEmpty()) {
@@ -342,7 +369,17 @@ class SplashActivity : BaseActivity() {
             } else {
                 startActivity(Intent(this, LandingActivity::class.java))
             }
+            finish()
         }
+    }
+
+    private fun navigateToDashboard(vehicleTypeId: String) {
+        if (vehicleTypeId == "6") {
+            startActivity(Intent(this, BusActivity::class.java))
+        } else {
+            startActivity(Intent(this, Dashboard::class.java))
+        }
+        overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         finish()
     }
 }

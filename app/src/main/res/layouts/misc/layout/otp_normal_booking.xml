@@ -6,7 +6,7 @@
     android:paddingHorizontal="14dp"
     android:paddingTop="12dp"
     android:paddingBottom="32dp"
-    android:background="@drawable/no_rides"
+    android:background="@color/white"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <TextView
@@ -73,7 +73,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/constraintLayout9" />
-
 
 
 </androidx.constraintlayout.widget.ConstraintLayout>

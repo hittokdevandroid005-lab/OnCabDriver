@@ -392,11 +392,8 @@ class OtpVerificationActivity : BaseActivity() {
                                 }
 
                                 if (extractedId.isNotEmpty()) {
-                                    val intent = Intent(this@OtpVerificationActivity, Dashboard::class.java)
-                                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                                    startActivity(intent)
-                                    overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
-                                    finish()
+                                    // Professional Recovery: Check for active order immediately after login
+                                    checkForActiveOrderAndProceed(extractedId)
                                 } else {
                                     val fallbackIntent = Intent(this@OtpVerificationActivity, ActivityRiderSelection::class.java).apply {
                                         putExtra("phone", intent.getStringExtra("mobile") ?: "")
@@ -458,6 +455,77 @@ class OtpVerificationActivity : BaseActivity() {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                     }
                     showLoginStatusDialog("Network connectivity issue. Please check your data.", fallbackIntent)
+                }
+            }
+        }
+    }
+
+    private fun checkForActiveOrderAndProceed(driverId: String) {
+        val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
+        
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val response = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
+                val responseStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
+                
+                withContext(Dispatchers.Main) {
+                    if (responseStr.isNotEmpty()) {
+                        val json = JSONObject(responseStr)
+                        if (json.optString("status") == "200") {
+                            val data = json.optJSONObject("data")
+                            if (data != null) {
+                                val orderId = data.optString("order_id", "").replace("#", "").replace("/", "").trim()
+                                if (orderId.isNotEmpty() && orderId != "null") {
+                                    // Professional Recovery: Sync order data back to local storage
+                                    prefsManager.currentOrderId = orderId
+                                    prefsManager.customerName = data.optString("name", "Customer")
+                                    prefsManager.userMobile = data.optString("user_mobile", "")
+                                    prefsManager.source = data.optString("source", "")
+                                    prefsManager.destination = data.optString("destination", "")
+                                    prefsManager.amount = data.optString("amount", "0")
+                                    prefsManager.sLat = data.optString("s_lat", "0.0")
+                                    prefsManager.sLong = data.optString("s_long", "0.0")
+                                    prefsManager.dLat = data.optString("d_lat", "0.0")
+                                    prefsManager.dLong = data.optString("d_long", "0.0")
+
+                                    val intent = Intent(this@OtpVerificationActivity, AcceptActivity::class.java).apply {
+                                        putExtra("order_id", orderId)
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                    }
+                                    startActivity(intent)
+                                    overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+                                    finish()
+                                    return@withContext
+                                }
+                            }
+                        }
+                    }
+                    
+                    // No active order found or failed, go to Dashboard/Bus UI
+                    if (prefsManager.vehicleTypeId == "6") {
+                        startActivity(Intent(this@OtpVerificationActivity, BusActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                    } else {
+                        startActivity(Intent(this@OtpVerificationActivity, Dashboard::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                    }
+                    overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+                    finish()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (prefsManager.vehicleTypeId == "6") {
+                        startActivity(Intent(this@OtpVerificationActivity, BusActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                    } else {
+                        startActivity(Intent(this@OtpVerificationActivity, Dashboard::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                    }
+                    finish()
                 }
             }
         }
