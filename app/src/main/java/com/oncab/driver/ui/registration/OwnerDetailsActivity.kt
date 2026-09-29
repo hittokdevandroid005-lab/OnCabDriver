@@ -450,9 +450,21 @@ class OwnerDetailsActivity : BaseActivity() {
                                 }
                                 
                                 val driverId = dataObj?.optString("driver_id", "") ?: sharedPreferences.getString("driver_id", "") ?: ""
+                                val prefsManager = com.oncab.driver.Classes.PrefsManager(this@OwnerDetailsActivity)
+                                val sessionManager = com.oncab.driver.Classes.SessionManager(this@OwnerDetailsActivity)
+
+                                // After registration, require the driver to login again for session creation
+                                // (This preserves the server-side login/OTP verification flow.)
                                 if (driverId.isNotEmpty()) {
+                                    prefsManager.driverId = driverId
+                                    // Do NOT mark isLogin = true and do NOT create a local session here.
+                                    // Server-side login should be performed next.
                                     fetchReferralCodeSilently(driverId)
                                 }
+
+                                // Clear pending registration activity as registration is complete!
+                                prefsManager.remove("pending_registration_activity")
+                                sharedPreferences.edit().remove("pending_registration_activity").commit()
 
                                 openRegistrationCompleteDialog(R.layout.registration_complete_popup)
                             } else {
@@ -529,7 +541,14 @@ class OwnerDetailsActivity : BaseActivity() {
         }
 
         okBtn.setOnClickListener {
-            startActivity(Intent(applicationContext, LoginActivity::class.java))
+            // Redirect to Login so the driver can authenticate (OTP) and obtain a real server session
+            val phone = sharedPreferences.getString("Phone", "") ?: ""
+            val intent = Intent(this, com.oncab.driver.Auth.LoginActivity::class.java).apply {
+                putExtra("mobile", phone)
+                putExtra("from_registration", true)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            startActivity(intent)
             finish()
             alertDialog?.dismiss()
         }

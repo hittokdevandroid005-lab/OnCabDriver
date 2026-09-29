@@ -44,10 +44,17 @@ class SessionManager(val context: Context) {
     
     fun clearSession() {
         prefs.edit().clear().apply()
-        securePrefs.edit().clear().apply()
-        // Legacy cleanup: ensure all login states are reset
-        val loginPrefs = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
-        loginPrefs.edit().clear().apply()
+        try {
+            securePrefs.edit().clear().apply()
+        } catch (_: Exception) {}
+    }
+
+    fun invalidateSessionAndClearPrefs(context: Context) {
+        clearSession()
+        val prefsManager = PrefsManager(context)
+        prefsManager.clearAll()
+        context.getSharedPreferences("loginPref", Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences("permanentPref", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     fun clearAllData(context: Context) {

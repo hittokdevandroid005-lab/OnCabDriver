@@ -540,6 +540,8 @@ class CarPictureActivity : BaseActivity() {
                             if (status == "200") {
                                 val dataObj = obj.getJSONObject("data")
                                 val car_id = dataObj.getString("car_id")
+                                val prefsManager = com.oncab.driver.Classes.PrefsManager(this@CarPictureActivity)
+                                prefsManager.carId = car_id
 
                                 val nextIntent = RegistrationFlowManager.getNextActivity(this@CarPictureActivity)
                                 if (nextIntent != null) {

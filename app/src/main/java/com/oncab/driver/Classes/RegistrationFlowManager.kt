@@ -30,14 +30,14 @@ object RegistrationFlowManager {
 
             val intent = Intent(activity, nextActivityClass)
             passExtras(activity, intent)
-            sharedPrefs.edit().putString("pending_registration_activity", nextActivityClass.name).apply()
+            sharedPrefs.edit().putString("pending_registration_activity", nextActivityClass.name).commit()
             return intent
         }
         
         val nextActivityClass = flow[currentIndex + 1]
         val intent = Intent(activity, nextActivityClass)
         passExtras(activity, intent)
-        sharedPrefs.edit().putString("pending_registration_activity", nextActivityClass.name).apply()
+        sharedPrefs.edit().putString("pending_registration_activity", nextActivityClass.name).commit()
         return intent
     }
 
@@ -113,14 +113,25 @@ object RegistrationFlowManager {
     }
 
     private fun passExtras(activity: AppCompatActivity, intent: Intent) {
-        // Automatically pass car_id forward if it exists in the current intent
-        activity.intent.getStringExtra("car_id")?.let {
-            intent.putExtra("car_id", it)
-        }
+        val prefsManager = PrefsManager(activity)
+        
+        val carId = activity.intent.getStringExtra("car_id")
+            ?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: prefsManager.carId
+            
+        val driverId = activity.intent.getStringExtra("driver_id")
+            ?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: prefsManager.driverId
+            
+        val phone = activity.intent.getStringExtra("phone")
+            ?: activity.intent.getStringExtra("mobile")
+            ?: prefsManager.phone
 
-        // Automatically pass driver_id forward if it exists in the current intent
-        activity.intent.getStringExtra("driver_id")?.let {
-            intent.putExtra("driver_id", it)
+        if (carId.isNotEmpty()) intent.putExtra("car_id", carId)
+        if (driverId.isNotEmpty()) intent.putExtra("driver_id", driverId)
+        if (phone.isNotEmpty()) {
+            intent.putExtra("phone", phone)
+            intent.putExtra("mobile", phone)
         }
     }
 

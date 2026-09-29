@@ -50,46 +50,34 @@ class OnCabDriverApplication : Application() {
             Log.d("APP_CLEANUP", "Removed 'token_error' from SharedPreferences")
         }
 
-        // Validate session on app start
-        validateSessionOnStart()
+        // Validate session on app start (Disabled for persistent one-time driver login)
+        // validateSessionOnStart()
     }
 
     private fun validateSessionOnStart() {
+        // Disabled: Session validation commented out to ensure one-time persistent login.
+        /*
         val sessionManager = SessionManager(this)
         val sessionId = sessionManager.getSessionId()
-        if (sessionManager.isLoggedIn() && sessionId != null) {
+        if (sessionManager.isLoggedIn() && !sessionId.isNullOrEmpty() && !sessionId.startsWith("session_")) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val response = ApiClient.apiService.validateSession(SessionValidationRequest(sessionId))
-                    if (response.isSuccessful) {
-                        if (response.body()?.valid != true) {
-                            withContext(Dispatchers.Main) {
-                                val sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
-                                val driverId = sharedPreferences.getString("driver_id", "") ?: ""
-                                if (driverId.isNotEmpty()) {
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        try { ApiClient.apiService.driverLogout(driverId) } catch (_: Exception) {}
-                                    }
-                                }
-                                sessionManager.clearSession()
-                                Log.e("SESSION_VALIDATION", "Session is INVALID on start. Wiped.")
-                            }
-                        } else {
-                            response.body()?.data?.expires_at?.let { expiry ->
-                                sessionManager.updateSessionExpiry(expiry)
-                            }
+                    if (response.code() == 401) {
+                        withContext(Dispatchers.Main) { 
+                            sessionManager.clearSession() 
+                            Log.e("SESSION_VALIDATION", "401 Unauthorized on start.")
                         }
-                    } else if (response.code() == 401) {
-                        // Explicit Unauthorized - Logout
-                        withContext(Dispatchers.Main) { sessionManager.clearSession() }
-                    } else {
-                        // Network error or 500 - DO NOT logout, keep current state
-                        Log.w("SESSION_VALIDATION", "Server error ${response.code()}. Keeping session.")
+                    } else if (response.isSuccessful && response.body()?.valid == true) {
+                        response.body()?.data?.expires_at?.let { expiry ->
+                            sessionManager.updateSessionExpiry(expiry)
+                        }
                     }
                 } catch (e: Exception) {
-                    Log.e("SESSION_VALIDATION", "Network error during validation: ${e.message}. Keeping session.")
+                    Log.w("SESSION_VALIDATION", "Error during validation: ${e.message}. Keeping session.")
                 }
             }
         }
+        */
     }
 }

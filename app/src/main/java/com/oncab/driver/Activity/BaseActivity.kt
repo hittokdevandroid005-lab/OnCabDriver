@@ -1,5 +1,6 @@
 package com.oncab.driver.Activity
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -33,6 +34,7 @@ open class BaseActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupWindowInsets()
@@ -58,21 +60,30 @@ open class BaseActivity : AppCompatActivity() {
         }
         startService(serviceIntent)
 
-        // Best effort: notify server we are logging out
+        // Best effort: notify server we are logging out and checking out
         val sharedPreferences = getSharedPreferences("loginPref", Context.MODE_PRIVATE)
         val driverId = sharedPreferences.getString("driver_id", "") ?: ""
         if (driverId.isNotEmpty()) {
             lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val checkoutParams = mapOf("driver_id" to driverId, "id" to driverId, "type" to "checkout")
+                    com.oncab.driver.Network.ApiClient.apiService.postForm(com.oncab.driver.Network.Urls.drivercheckingcheckout, checkoutParams)
+                } catch (_: Exception) {}
                 try {
                     com.oncab.driver.Network.ApiClient.apiService.driverLogout(driverId)
                 } catch (_: Exception) {}
             }
         }
 
+        // Invalidate session and clear preferences
+        val sessionManager = com.oncab.driver.Classes.SessionManager(this)
+        sessionManager.invalidateSessionAndClearPrefs(this)
+
         // Clear activity stack and go to Login
         val intent = Intent(this, com.oncab.driver.Auth.LoginActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra("session_expired", true)
+            putExtra("session_expired_msg", "Your session has expired or was revoked from another device. Please log in again.")
         }
         startActivity(intent)
         finish()

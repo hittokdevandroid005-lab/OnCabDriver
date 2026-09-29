@@ -46,11 +46,11 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField "String", "SERVER_URL", '"https://oncab.in/control/api"'
+            buildConfigField "String", "SERVER_URL", '"https://oncab.in/developments/api"'
         }
 
         release {
-           buildConfigField "String", "SERVER_URL", '"https://oncab.in/control/api"'
+           buildConfigField "String", "SERVER_URL", '"https://oncab.in/developments/api"'
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

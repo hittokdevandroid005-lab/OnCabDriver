@@ -158,6 +158,25 @@ class AccountFragment : Fragment(), View.OnClickListener {
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                // Ensure server database marks driver as Offline before logout
+                if (driverId.isNotEmpty()) {
+                    val checkoutParams = mapOf(
+                        "driver_id" to driverId,
+                        "id" to driverId,
+                        "driverId" to driverId,
+                        "type" to "checkout",
+                        "lat" to prefsManager.lastLat,
+                        "long" to prefsManager.lastLng,
+                        "latitude" to prefsManager.lastLat,
+                        "longitude" to prefsManager.lastLng
+                    )
+                    try {
+                        com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercheckingcheckout, checkoutParams)
+                    } catch (e: Exception) {
+                        Log.e("AccountFragment", "Checkout prior to logout failed: ${e.message}")
+                    }
+                }
+
                 val response = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.logout, params)
                 withContext(Dispatchers.Main) {
                     if (response.isSuccessful) {

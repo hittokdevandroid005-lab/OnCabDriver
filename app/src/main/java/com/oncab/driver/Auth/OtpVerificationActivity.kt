@@ -363,6 +363,12 @@ class OtpVerificationActivity : BaseActivity() {
                                 prefsManager.driverAddress = data.optString("address", "")
                                 prefsManager.driverEmail = data.optString("email", "")
                                 
+                                val appStatus = data.optString("approval_status", data.optString("is_approved", ""))
+                                if (appStatus.isNotEmpty()) {
+                                    prefsManager.approvalStatus = appStatus
+                                    prefsManager.isApproved = appStatus.equals("Approve", true) || appStatus.equals("Approved", true) || appStatus.equals("Yes", true)
+                                }
+                                
                                 val carId = data.optString("car_id", data.optString("vehicle_id", ""))
                                 if (carId.isNotEmpty() && carId != "null") {
                                     prefsManager.carId = carId
@@ -381,15 +387,19 @@ class OtpVerificationActivity : BaseActivity() {
                         when (status) {
                             "200" -> {
                                 progressDialog?.dismiss()
+                                
+                                // Registration complete - Clear any stale registration flow markers
+                                prefsManager.remove("pending_registration_activity")
+                                sharedPreferences.edit().remove("pending_registration_activity").commit()
+
                                 // Session Management
                                 val sessionManager = com.oncab.driver.Classes.SessionManager(this@OtpVerificationActivity)
                                 val sessionId = dataObj?.optString("session_id") ?: obj.optString("session_id", "")
                                 val sessionToken = dataObj?.optString("plain_text_token") ?: obj.optString("plain_text_token", dataObj?.optString("token") ?: obj.optString("token", ""))
                                 val expiresAt = dataObj?.optString("expires_at") ?: obj.optString("expires_at", "")
                                 
-                                if (sessionId.isNotEmpty()) {
-                                    sessionManager.saveSession(sessionId, extractedId, expiresAt, sessionToken)
-                                }
+                                val effectiveSessionId = if (sessionId.isNotEmpty()) sessionId else "session_$extractedId"
+                                sessionManager.saveSession(effectiveSessionId, extractedId, expiresAt, sessionToken)
 
                                 if (extractedId.isNotEmpty()) {
                                     // Professional Recovery: Check for active order immediately after login
@@ -465,37 +475,48 @@ class OtpVerificationActivity : BaseActivity() {
         
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val response = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
-                val responseStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
+                val params = mapOf(
+                    "driver_id" to driverId,
+                    "id" to driverId,
+                    "driverId" to driverId,
+                    "user_id" to prefsManager.userId,
+                    "mobile" to prefsManager.phone
+                )
+                val response = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, params)
+                val responseStr = if (response.isSuccessful) response.body()?.string() ?: "" else response.errorBody()?.string() ?: ""
                 
+                Log.d("ACTIVE_ORDER_RECOVERY", "drivercurrentorderstatus response: $responseStr")
+
                 withContext(Dispatchers.Main) {
                     if (responseStr.isNotEmpty()) {
                         val json = JSONObject(responseStr)
-                        if (json.optString("status") == "200") {
-                            val data = json.optJSONObject("data")
-                            if (data != null) {
-                                val orderId = data.optString("order_id", "").replace("#", "").replace("/", "").trim()
-                                if (orderId.isNotEmpty() && orderId != "null") {
-                                    // Professional Recovery: Sync order data back to local storage
-                                    prefsManager.currentOrderId = orderId
-                                    prefsManager.customerName = data.optString("name", "Customer")
-                                    prefsManager.userMobile = data.optString("user_mobile", "")
-                                    prefsManager.source = data.optString("source", "")
-                                    prefsManager.destination = data.optString("destination", "")
-                                    prefsManager.amount = data.optString("amount", "0")
-                                    prefsManager.sLat = data.optString("s_lat", "0.0")
-                                    prefsManager.sLong = data.optString("s_long", "0.0")
-                                    prefsManager.dLat = data.optString("d_lat", "0.0")
-                                    prefsManager.dLong = data.optString("d_long", "0.0")
+                        val statusVal = json.opt("status")
+                        val isStatusOk = statusVal == 200 || statusVal.toString() == "200"
 
-                                    val intent = Intent(this@OtpVerificationActivity, AcceptActivity::class.java).apply {
-                                        putExtra("order_id", orderId)
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        if (isStatusOk) {
+                            val data = prefsManager.extractOrderData(json)
+                            if (data != null) {
+                                val serverStatus = data.optString("status", "")
+                                val isCancelled = serverStatus.contains("Cancel", ignoreCase = true) || 
+                                                  serverStatus.contains("Decline", ignoreCase = true) || 
+                                                  serverStatus.equals("No", ignoreCase = true) ||
+                                                  serverStatus.contains("Complete", ignoreCase = true) ||
+                                                  serverStatus.contains("Finish", ignoreCase = true)
+
+                                if (!isCancelled) {
+                                    val orderId = prefsManager.restoreActiveOrderFromData(data)
+                                    if (orderId.isNotEmpty() && orderId != "null" && orderId != "0") {
+                                        Log.d("ACTIVE_ORDER_RECOVERY", "LAUNCHING ACCEPT ACTIVITY WITH ORDER: $orderId")
+                                        val intent = Intent(this@OtpVerificationActivity, AcceptActivity::class.java).apply {
+                                            putExtra("order_id", orderId)
+                                            putExtra("driver_stack_id", prefsManager.driverStackId)
+                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                        }
+                                        startActivity(intent)
+                                        overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+                                        finish()
+                                        return@withContext
                                     }
-                                    startActivity(intent)
-                                    overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
-                                    finish()
-                                    return@withContext
                                 }
                             }
                         }
@@ -536,22 +557,41 @@ class OtpVerificationActivity : BaseActivity() {
         val existingDevice = existingSession?.optString("device_id", "Unknown") ?: "Unknown"
         val lastActivity = existingSession?.optString("last_activity", "Unknown") ?: "Unknown"
         val mobile = intent.getStringExtra("mobile") ?: ""
-        
-        AlertDialog.Builder(this)
-            .setTitle("Device Conflict")
-            .setMessage("You are already logged in on another device.\n\n" +
-                       "Device ID: $existingDevice\n" +
-                       "Last Activity: $lastActivity\n\n" +
-                       "Do you want to log out from the other device and continue on this device?")
-            .setPositiveButton("Yes, Switch Device") { _, _ ->
-                confirmDeviceSwitch(mobile)
-            }
-            .setNegativeButton("Cancel") { dialog, _ ->
-                dialog.dismiss()
-                Toast.makeText(this, "Please use your existing device to continue", Toast.LENGTH_LONG).show()
-            }
-            .setCancelable(false)
-            .show()
+
+        val view = layoutInflater.inflate(R.layout.dialog_device_conflict, null)
+        val tvTitle = view.findViewById<TextView>(R.id.tvTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvMessage)
+        val btnCancel = view.findViewById<MaterialButton>(R.id.btnCancel)
+        val btnSwitch = view.findViewById<MaterialButton>(R.id.btnSwitch)
+
+        tvTitle.text = "Device Conflict"
+        tvMessage.text = "You are currently logged in on another device.\n\n" +
+                "Device: $existingDevice\n" +
+                "Last Active: $lastActivity\n\n" +
+                "Would you like to log out from the other device and switch to this device?"
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(view)
+            .create()
+
+        dialog.setCancelable(false)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnCancel.setOnClickListener {
+            dialog.dismiss()
+            Toast.makeText(this, "Please use your existing device to continue.", Toast.LENGTH_LONG).show()
+        }
+
+        btnSwitch.setOnClickListener {
+            dialog.dismiss()
+            confirmDeviceSwitch(mobile)
+        }
+
+        dialog.show()
+
+        val displayMetrics = resources.displayMetrics
+        val width = (displayMetrics.widthPixels * 0.88).toInt()
+        dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun confirmDeviceSwitch(mobile: String) {

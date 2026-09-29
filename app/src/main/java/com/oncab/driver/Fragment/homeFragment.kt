@@ -75,7 +75,7 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             Log.d("GPS_DEBUG", "User enabled GPS via direct popup from Home")
             // After enabling GPS, try checkInCheckOut again if they were trying to go online
             if (checkingStatus != "You are Online") {
-                checkInCheckOut(binding.swipeOnline)
+                checkInCheckOut(binding.swipeOnline, "checkin")
             }
         } else {
             Log.e("GPS_DEBUG", "User declined GPS via direct popup from Home")
@@ -405,12 +405,12 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             binding.chekinStatus.setAnimation("green_pulse.json")
             binding.tvOnlineOffline.text = "Online"
             binding.tvOnlineOffline.setTextColor(Color.parseColor("#4CAF50"))
-            binding.swipeOnline.setState(active = true, triggerListener = false)
+            binding.swipeOnline.setState(active = true, triggerListener = false, animate = false)
         } else {
             binding.chekinStatus.setAnimation("red_pulse.json")
             binding.tvOnlineOffline.text = "Offline"
             binding.tvOnlineOffline.setTextColor(Color.WHITE)
-            binding.swipeOnline.setState(active = false, triggerListener = false)
+            binding.swipeOnline.setState(active = false, triggerListener = false, animate = false)
         }
         binding.chekinStatus.playAnimation()
     }
@@ -436,7 +436,7 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             updateStatusUI(checkingStatus)
         }
         okBtn.setOnClickListener {
-            checkInCheckOut(it)
+            checkInCheckOut(it, "checkout")
         }
         // Also reset swipe if dialog dismissed by clicking outside
         alertDialog?.setOnCancelListener { updateStatusUI(checkingStatus) }
@@ -462,7 +462,7 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             alertDialog?.dismiss() 
             updateStatusUI(checkingStatus)
         }
-        okBtn.setOnClickListener { checkInCheckOut(it) }
+        okBtn.setOnClickListener { checkInCheckOut(it, "checkin") }
         alertDialog?.setOnCancelListener { updateStatusUI(checkingStatus) }
         alertDialog?.show()
     }
@@ -497,8 +497,9 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             }
         }
 
-        // Professional Fix: If location is still missing, trigger a high-priority fetch
-        if (currentLat == null || currentLong == null) {
+        // Location fetch block is ONLY required when checking in (going ONLINE).
+        // For checkout (going OFFLINE), we proceed immediately with whatever location we have or 0.0.
+        if ((currentLat == null || currentLong == null) && targetType == "checkin") {
             val progressDialog = ProgressDialog(requireContext()).apply {
                 setMessage("Fetching precise location...")
                 setCancelable(false)
@@ -530,8 +531,12 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             return
         }
 
+        val finalLat = currentLat ?: 0.0
+        val finalLong = currentLong ?: 0.0
+
         // Gate: Check for approval and offer claim before allowing to go online
         if (targetType == "checkin" && approvalStatus == 0) {
+            updateStatusUI(checkingStatus)
             val isApproved = sharedPreferences.getBoolean("is_approved", false)
             if (isApproved) {
                 if (!sharedPreferences.getBoolean("has_claimed_signup_offer", false)) {
@@ -553,6 +558,7 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             // Allow going online only if validity is remaining
             if (expiry <= now) {
                 Log.d("HomeFragment", "Cannot go online: Validity expired. Opening popup.")
+                updateStatusUI(checkingStatus)
                 validityDialog(R.layout.validity_popup)
                 return
             }
@@ -564,14 +570,14 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             put("id", driverId)
             put("driverId", driverId)
             put("type", targetType)
-            put("lat", currentLat.toString())
-            put("long", currentLong.toString())
-            put("lng", currentLong.toString())
-            put("latitude", currentLat.toString())
-            put("longitude", currentLong.toString())
-            put("driver_lat", currentLat.toString())
-            put("driver_long", currentLong.toString())
-            put("driver_lng", currentLong.toString())
+            put("lat", finalLat.toString())
+            put("long", finalLong.toString())
+            put("lng", finalLong.toString())
+            put("latitude", finalLat.toString())
+            put("longitude", finalLong.toString())
+            put("driver_lat", finalLat.toString())
+            put("driver_long", finalLong.toString())
+            put("driver_lng", finalLong.toString())
             if (vehicleTypeId.isNotEmpty()) {
                 put("type_id", vehicleTypeId)
                 put("vehicle_type_id", vehicleTypeId)
@@ -659,7 +665,10 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    if (_binding != null) Toast.makeText(context, "Network error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    if (_binding != null) {
+                        updateStatusUI(checkingStatus)
+                        Toast.makeText(context, "Network error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -695,15 +704,24 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                             val jsonObject = JSONObject(responseStr)
                             val status = jsonObject.optString("status")
                             if (status == "200") {
-                                val innerObj = jsonObject.optJSONObject("data")
-                                val serverStatus = innerObj?.optString("status") ?: ""
-                                android.util.Log.e("DRIVER_DIAGNOSTICS", "Server says driver is: $serverStatus")
-
-                                if (serverStatus == "Online") {
-                                    checkingStatus = "You are Online"
-                                } else {
-                                    checkingStatus = "You are Offline"
+                                val dataRaw = jsonObject.opt("data")
+                                val innerObj = when (dataRaw) {
+                                    is JSONObject -> dataRaw
+                                    is org.json.JSONArray -> if (dataRaw.length() > 0) dataRaw.optJSONObject(0) else null
+                                    else -> null
                                 }
+                                val serverStatus = innerObj?.optString("status")?.takeIf { it.isNotEmpty() }
+                                    ?: innerObj?.optString("online_status")?.takeIf { it.isNotEmpty() }
+                                    ?: jsonObject.optString("driver_status")?.takeIf { it.isNotEmpty() }
+                                    ?: jsonObject.optString("online_status")?.takeIf { it.isNotEmpty() }
+                                    ?: jsonObject.optString("message")
+
+                                android.util.Log.e("DRIVER_DIAGNOSTICS", "Server says driver status is: $serverStatus")
+
+                                val isServerOnline = serverStatus.equals("Online", ignoreCase = true) ||
+                                        serverStatus.contains("Online", ignoreCase = true)
+
+                                checkingStatus = if (isServerOnline) "You are Online" else "You are Offline"
                                 updateStatusUI(checkingStatus)
                                 sharedPreferences.edit().putString("online_status", checkingStatus).apply()
                                 (activity as? Dashboard)?.updateScreenStayAlive()
@@ -739,20 +757,16 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
 
                 Log.e("DRIVER_APPROVAL", ">>> APPROVED (from saved data)")
 
-                // ONLY activate status (approvalStatus = 1) if the offer has been claimed.
-                // This "saves time" for the driver until they are ready to work.
                 if (sharedPreferences.getBoolean("has_claimed_signup_offer", false)) {
                     approvalStatus = 1
                 } else {
                     approvalStatus = 0
                     approveDialog(R.layout.application_approved_popup)
                 }
-            } else if (savedApprovalStatus.isNotEmpty()) {
-                // Status exists but is NOT "Approve" (e.g., "Disapprove", "Pending", etc.)
+            } else {
                 Log.e("DRIVER_APPROVAL", ">>> NOT APPROVED (from saved data): '$savedApprovalStatus'")
                 approvalStatus = 0
                 underProcessDialog(R.layout.application_under_verification_popup)
-                // REMOVED 'return' to allow Step 2 to refresh status from server
             }
         }
 
@@ -769,10 +783,10 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                                 val jsonObject = JSONObject(responseStr)
                                 handleApprovalResponse(jsonObject, driverId, forceRefresh)
                             } else {
-                                Log.e("DRIVER_APPROVAL", "API returned an empty body")
+                                handleApprovalResponse(JSONObject().put("status", "400"), driverId, forceRefresh)
                             }
                         } catch (e: JSONException) {
-                            Log.e("DRIVER_APPROVAL", "JSON parse error: ${e.message}", e)
+                            handleApprovalResponse(JSONObject().put("status", "400"), driverId, forceRefresh)
                         }
                     }
                 }
@@ -799,16 +813,16 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                                 val jsonObject = JSONObject(responseStr)
                                 handleApprovalResponse(jsonObject, driverId, forceRefresh)
                             } else {
-                                if (forceRefresh) Toast.makeText(requireContext(), "Server returned empty response", Toast.LENGTH_SHORT).show()
+                                handleApprovalResponse(JSONObject().put("status", "400"), driverId, forceRefresh)
                             }
                         } catch (e: Exception) {
-                            if (forceRefresh) Toast.makeText(requireContext(), "Server error", Toast.LENGTH_SHORT).show()
+                            handleApprovalResponse(JSONObject().put("status", "400"), driverId, forceRefresh)
                         }
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    if (forceRefresh) Toast.makeText(requireContext(), "Network error", Toast.LENGTH_SHORT).show()
+                    handleApprovalResponse(JSONObject().put("status", "400"), driverId, forceRefresh)
                 }
             }
         }
@@ -818,109 +832,103 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
         val apiStatus = jsonObject.optString("status")
         val apiMessage = jsonObject.optString("message", "")
 
-        if (apiStatus == "200" || apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true)) {
-            val dataRaw = jsonObject.opt("data")
-            val dataObj = when (dataRaw) {
-                is org.json.JSONObject -> dataRaw
-                is org.json.JSONArray -> if (dataRaw.length() > 0) dataRaw.optJSONObject(0) else null
-                else -> null
-            }
+        val dataRaw = jsonObject.opt("data")
+        val dataObj = when (dataRaw) {
+            is org.json.JSONObject -> dataRaw
+            is org.json.JSONArray -> if (dataRaw.length() > 0) dataRaw.optJSONObject(0) else null
+            else -> null
+        }
 
-            val isApprovedStr = dataObj?.optString("is_approved") ?: ""
-            val approvalStatusStr = dataObj?.optString("approval_status") ?: ""
-            val driverStatusStr = jsonObject.optString("driver_status")
+        val isApprovedStr = dataObj?.optString("is_approved")?.takeIf { it.isNotEmpty() }
+            ?: jsonObject.optString("is_approved")
+        val approvalStatusStr = dataObj?.optString("approval_status")?.takeIf { it.isNotEmpty() }
+            ?: jsonObject.optString("approval_status")
+        val driverStatusStr = jsonObject.optString("driver_status")
 
-            val isExplicitlyDisapproved = isApprovedStr.equals("Disapprove", ignoreCase = true)
-                    || isApprovedStr.equals("Disapproved", ignoreCase = true)
-                    || approvalStatusStr.equals("Disapprove", ignoreCase = true)
-                    || approvalStatusStr.equals("Disapproved", ignoreCase = true)
-                    || driverStatusStr.equals("Disapprove", ignoreCase = true)
-                    || driverStatusStr.equals("Disapproved", ignoreCase = true)
-                    || approvalStatusStr.equals("Pending", ignoreCase = true)
-                    || driverStatusStr.equals("Pending", ignoreCase = true)
-                    || isApprovedStr.equals("Pending", ignoreCase = true)
-                    || isApprovedStr.equals("No", ignoreCase = true)
+        val isExplicitlyDisapproved = isApprovedStr.equals("Disapprove", ignoreCase = true)
+                || isApprovedStr.equals("Disapproved", ignoreCase = true)
+                || approvalStatusStr.equals("Disapprove", ignoreCase = true)
+                || approvalStatusStr.equals("Disapproved", ignoreCase = true)
+                || driverStatusStr.equals("Disapprove", ignoreCase = true)
+                || driverStatusStr.equals("Disapproved", ignoreCase = true)
+                || approvalStatusStr.equals("Pending", ignoreCase = true)
+                || driverStatusStr.equals("Pending", ignoreCase = true)
+                || isApprovedStr.equals("Pending", ignoreCase = true)
+                || isApprovedStr.equals("No", ignoreCase = true)
 
-            var isApproved = isApprovedStr.equals("Yes", ignoreCase = true)
-                    || isApprovedStr.equals("Approve", ignoreCase = true)
-                    || approvalStatusStr.equals("Approve", ignoreCase = true)
-                    || approvalStatusStr.equals("Approved", ignoreCase = true)
-                    || driverStatusStr.equals("Approve", ignoreCase = true)
-                    || driverStatusStr.equals("Approved", ignoreCase = true)
+        var isApproved = (apiStatus == "200" || apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true)) &&
+                (isApprovedStr.equals("Yes", ignoreCase = true)
+                || isApprovedStr.equals("Approve", ignoreCase = true)
+                || approvalStatusStr.equals("Approve", ignoreCase = true)
+                || approvalStatusStr.equals("Approved", ignoreCase = true)
+                || driverStatusStr.equals("Approve", ignoreCase = true)
+                || driverStatusStr.equals("Approved", ignoreCase = true))
+
+        if (!isExplicitlyDisapproved && (apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true))) {
+            isApproved = true
+        }
+
+        if (isApproved && !isExplicitlyDisapproved) {
+            var hasClaimed = sharedPreferences.getBoolean("has_claimed_signup_offer", false)
+            val permanentPref = requireContext().getSharedPreferences("permanentPref", android.content.Context.MODE_PRIVATE)
 
             val isOfferActiveStr = jsonObject.optString("is_signup_offer_active", "1")
             val isOfferActive = isOfferActiveStr == "1" || isOfferActiveStr.equals("true", true)
             val apiHasClaimedStr = jsonObject.optString("has_claimed_signup_offer", "0")
             val apiHasClaimed = apiHasClaimedStr == "1" || apiHasClaimedStr.equals("true", true)
 
-            if (!isExplicitlyDisapproved && (apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true))) {
-                isApproved = true
+            if (!hasClaimed && permanentPref.getBoolean("has_claimed_$driverId", false)) {
+                hasClaimed = true
+                sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
             }
 
-            if (isApproved && !isExplicitlyDisapproved) {
-                var hasClaimed = sharedPreferences.getBoolean("has_claimed_signup_offer", false)
-                val permanentPref = requireContext().getSharedPreferences("permanentPref", android.content.Context.MODE_PRIVATE)
+            if (!isOfferActive) {
+                hasClaimed = true
+            } else if (apiHasClaimed) {
+                hasClaimed = true
+                sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
+                permanentPref.edit().putBoolean("has_claimed_$driverId", true).apply()
+            }
 
-                if (!hasClaimed && permanentPref.getBoolean("has_claimed_$driverId", false)) {
-                    hasClaimed = true
-                    sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
-                }
+            if (!hasClaimed && (apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true))) {
+                hasClaimed = true
+                sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
+                permanentPref.edit().putBoolean("has_claimed_$driverId", true).apply()
+            }
 
-                // Dynamic backend flags
-                if (!isOfferActive) {
-                    hasClaimed = true
-                } else if (apiHasClaimed) {
-                    hasClaimed = true
-                    sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
-                    permanentPref.edit().putBoolean("has_claimed_$driverId", true).apply()
-                }
-
-                if (!hasClaimed && (apiStatus == "201" || apiMessage.contains("Recharge Done", ignoreCase = true))) {
-                    hasClaimed = true
-                    sharedPreferences.edit().putBoolean("has_claimed_signup_offer", true).apply()
-                    permanentPref.edit().putBoolean("has_claimed_$driverId", true).apply()
-                }
-
-                if (hasClaimed) {
-                    approvalStatus = 1
-                } else {
-                    approvalStatus = 0
-                }
-
-                sharedPreferences.edit()
-                    .putBoolean("is_approved", true)
-                    .putString("approval_status", "Approve")
-                    .apply()
-
-                dismissApprovalDialog()
-
-                if (!hasClaimed) {
-                    Handler(Looper.getMainLooper()).post {
-                        if (isAdded) approveDialog(R.layout.application_approved_popup)
-                    }
-                }
-            } else if (isExplicitlyDisapproved || approvalStatus == 0 || approvalStatus == 1) {
-                val wasApproved = approvalStatus == 1
+            if (hasClaimed) {
+                approvalStatus = 1
+            } else {
                 approvalStatus = 0
-                sharedPreferences.edit()
-                    .putBoolean("is_approved", false)
-                    .putString("approval_status", "Disapprove")
-                    .apply()
+            }
 
-                if (isExplicitlyDisapproved || wasApproved) {
-                    dismissApprovalDialog()
-                    Handler(Looper.getMainLooper()).post {
-                        if (isAdded) underProcessDialog(R.layout.application_under_verification_popup)
-                    }
-                }
+            sharedPreferences.edit()
+                .putBoolean("is_approved", true)
+                .putString("approval_status", "Approve")
+                .apply()
 
-                if (forceRefresh) {
-                    Toast.makeText(requireContext(), "Application is still under verification", Toast.LENGTH_SHORT).show()
+            dismissApprovalDialog()
+
+            if (!hasClaimed) {
+                Handler(Looper.getMainLooper()).post {
+                    if (isAdded) approveDialog(R.layout.application_approved_popup)
                 }
             }
-        } else if (forceRefresh) {
-            val message = jsonObject.optString("message", "Server error. Please try again later.")
-            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        } else {
+            approvalStatus = 0
+            sharedPreferences.edit()
+                .putBoolean("is_approved", false)
+                .putString("approval_status", "Disapprove")
+                .apply()
+
+            dismissApprovalDialog()
+            Handler(Looper.getMainLooper()).post {
+                if (isAdded) underProcessDialog(R.layout.application_under_verification_popup)
+            }
+
+            if (forceRefresh) {
+                Toast.makeText(requireContext(), "Application is still under verification", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -1111,7 +1119,7 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                                     }
                                     remainingValidityHours = hoursLeftStr
 
-                                    if (serverHours <= 0) {
+                                    if (serverHours <= 0 && localRemainingHours <= 0) {
                                         val currentOrderId = sharedPreferences.getString("current_order_id", "") ?: ""
                                         if (currentOrderId.isEmpty() && checkingStatus == "You are Online") {
                                             Log.d("HomeFragment", "Validity expired and not in ride. Forcing offline.")

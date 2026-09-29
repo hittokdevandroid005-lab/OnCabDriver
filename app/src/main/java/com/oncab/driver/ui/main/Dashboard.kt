@@ -40,6 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+import org.json.JSONObject
 
 class Dashboard : BaseActivity() {
 
@@ -97,7 +99,7 @@ class Dashboard : BaseActivity() {
         appUpdateHelper = AppUpdateHelper(this)
         appUpdateHelper.checkForUpdate(updateLauncher, forceUpdate = true)
 
-        // PERIODIC SESSION VALIDATION (Every 5 Minutes)
+        // PERIODIC SESSION VALIDATION
         startPeriodicSessionValidation()
 
         binding.bottomNavigationView.setOnItemSelectedListener { item ->
@@ -532,23 +534,68 @@ class Dashboard : BaseActivity() {
         updateScreenStayAlive()
         checkGpsStatus() // Direct Rapido-style GPS check
 
-        // Ensure that if an active order exists, we redirect to the AcceptActivity
-        // This handles cases where the app is resumed and the user should be on the trip screen
-        val sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
-        val currentOrderId = sharedPreferences.getString("current_order_id", "") ?: ""
-        if (currentOrderId.isNotEmpty()) {
-            val intent = Intent(this, AcceptActivity::class.java).apply {
-                putExtra("order_id", currentOrderId)
-                putExtra("driver_stack_id", sharedPreferences.getString("driver_stack_id", ""))
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            }
-            startActivity(intent)
-        }
+        checkActiveOrderAndRedirect()
 
         // Permissions are now handled in SplashActivity to ensure they are granted before the app starts
         if (hasRequiredPermissions()) {
             startLocationService()
+        }
+    }
+
+    private fun checkActiveOrderAndRedirect() {
+        val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
+        val currentOrderId = prefsManager.currentOrderId
+        if (currentOrderId.isNotEmpty()) {
+            val intent = Intent(this, AcceptActivity::class.java).apply {
+                putExtra("order_id", currentOrderId)
+                putExtra("driver_stack_id", prefsManager.driverStackId)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+            startActivity(intent)
+            return
+        }
+
+        // Recovery for Clear Cache/Data: Query server if local current_order_id was wiped
+        val driverId = prefsManager.driverId
+        if (driverId.isNotEmpty()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val response = com.oncab.driver.Network.ApiClient.apiService.postForm(
+                        com.oncab.driver.Network.Urls.drivercurrentorderstatus, 
+                        mapOf("driver_id" to driverId)
+                    )
+                    val respStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
+                    if (respStr.isNotEmpty()) {
+                        val json = JSONObject(respStr)
+                        if (json.optString("status") == "200") {
+                            val data = prefsManager.extractOrderData(json)
+                            if (data != null) {
+                                val serverStatus = data.optString("status", "")
+                                val isCancelled = serverStatus.contains("Cancel", ignoreCase = true) || 
+                                                  serverStatus.contains("Decline", ignoreCase = true) || 
+                                                  serverStatus.equals("No", ignoreCase = true)
+
+                                if (!isCancelled) {
+                                    val serverOrderId = prefsManager.restoreActiveOrderFromData(data)
+                                    if (serverOrderId.isNotEmpty() && serverOrderId != "null") {
+                                        withContext(Dispatchers.Main) {
+                                            val intent = Intent(this@Dashboard, AcceptActivity::class.java).apply {
+                                                putExtra("order_id", serverOrderId)
+                                                putExtra("driver_stack_id", prefsManager.driverStackId)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            startActivity(intent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("DASHBOARD_ORDER_SYNC", "Failed to check active order: ${e.message}")
+                }
+            }
         }
     }
 
@@ -599,65 +646,61 @@ class Dashboard : BaseActivity() {
     private fun startPeriodicSessionValidation() {
         val sessionManager = com.oncab.driver.Classes.SessionManager(this)
         lifecycleScope.launch(Dispatchers.IO) {
-            while (true) {
+            while (isActive) {
                 val sessionId = sessionManager.getSessionId()
-                if (sessionManager.isLoggedIn() && sessionId != null) {
+                val prefsManager = com.oncab.driver.Classes.PrefsManager(this@Dashboard)
+                val driverId = prefsManager.driverId
+
+                if (driverId.isNotEmpty() && !sessionId.isNullOrEmpty()) {
                     try {
                         val response = com.oncab.driver.Network.ApiClient.apiService.validateSession(
                             com.oncab.driver.Network.SessionValidationRequest(sessionId)
                         )
-                        
-                        if (response.isSuccessful) {
-                            if (response.body()?.valid != true) {
-                                withContext(Dispatchers.Main) {
-                                    android.util.Log.e("SESSION", "Periodic check: Session INVALID. Redirecting to Login.")
-                                    
-                                    val sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
-                                    val driverId = sharedPreferences.getString("driver_id", "") ?: ""
-                                    if (driverId.isNotEmpty()) {
-                                        CoroutineScope(Dispatchers.IO).launch {
-                                            try { com.oncab.driver.Network.ApiClient.apiService.driverLogout(driverId) } catch (_: Exception) {}
-                                        }
-                                    }
 
-                                    sessionManager.clearSession()
-                                    
-                                    val intent = Intent(this@Dashboard, com.oncab.driver.Auth.LoginActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                                        putExtra("session_expired", true)
-                                    }
-                                    startActivity(intent)
-                                    finish()
-                                }
-                                break // Stop loop if invalid
-                            } else {
-                                response.body()?.data?.expires_at?.let { expiry ->
-                                    sessionManager.updateSessionExpiry(expiry)
-                                }
-                                android.util.Log.d("SESSION", "Periodic check: Session is valid.")
-                            }
-                        } else if (response.code() == 401) {
-                            // Explicit 401 - Unauthorized
+                        val isCode401 = response.code() == 401
+                        val body = response.body()
+                        val isInvalid = isCode401 || (response.isSuccessful && body != null && (!body.valid || body.status != 200))
+
+                        if (isInvalid) {
+                            android.util.Log.e("SESSION_VALIDATION", "Session invalid/revoked from backend (valid=${body?.valid}, status=${body?.status}). Calling driver-logout API.")
+
+                            // 1. Send checkout to server so driver status is set to Offline
+                            try {
+                                val checkoutParams = mapOf(
+                                    "driver_id" to driverId,
+                                    "id" to driverId,
+                                    "type" to "checkout",
+                                    "lat" to prefsManager.lastLat,
+                                    "long" to prefsManager.lastLng
+                                )
+                                com.oncab.driver.Network.ApiClient.apiService.postForm(
+                                    com.oncab.driver.Network.Urls.drivercheckingcheckout, checkoutParams
+                                )
+                            } catch (_: Exception) {}
+
+                            // 2. Call driver-logout API
+                            try {
+                                com.oncab.driver.Network.ApiClient.apiService.driverLogout(driverId)
+                            } catch (_: Exception) {}
+
+                            // 3. Broadcast logout event to redirect driver to LoginActivity
                             withContext(Dispatchers.Main) {
-                                sessionManager.clearSession()
-                                val intent = Intent(this@Dashboard, com.oncab.driver.Auth.LoginActivity::class.java).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                                    putExtra("session_expired", true)
+                                val intent = Intent("com.oncab.driver.ACTION_LOGOUT").apply {
+                                    setPackage(packageName)
                                 }
-                                startActivity(intent)
-                                finish()
+                                sendBroadcast(intent)
                             }
                             break
-                        } else {
-                            // Other HTTP errors (500, etc.) - DO NOT logout, might be server hiccup
-                            android.util.Log.w("SESSION", "Periodic check: Server error ${response.code()}. Keeping session.")
+                        } else if (response.isSuccessful && body?.valid == true) {
+                            body.data?.expires_at?.let { expiry ->
+                                sessionManager.updateSessionExpiry(expiry)
+                            }
                         }
                     } catch (e: Exception) {
-                        // Network error - DO NOT logout
-                        android.util.Log.e("SESSION", "Network error in periodic check: ${e.message}. Keeping session.")
+                        android.util.Log.w("SESSION", "Periodic check network error: ${e.message}")
                     }
                 }
-                kotlinx.coroutines.delay(5 * 60 * 1000) // 5 minutes
+                kotlinx.coroutines.delay(30000) // Check every 30 seconds
             }
         }
     }

@@ -3,14 +3,12 @@ package com.oncab.driver.Classes
 import android.animation.*
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
@@ -24,8 +22,8 @@ class SwipeButton @JvmOverloads constructor(
     private var initialX: Float = 0f
     private var initialTouchX: Float = 0f
     private var active: Boolean = false
-    private var initialButtonWidth: Int = 0
     private var centerText: android.widget.TextView? = null
+    private var currentAnimator: ValueAnimator? = null
 
     private var onStateChangeListener: OnStateChangeListener? = null
 
@@ -66,10 +64,10 @@ class SwipeButton @JvmOverloads constructor(
         slidingButton?.let {
             val buttonBackground = GradientDrawable()
             buttonBackground.shape = GradientDrawable.OVAL
-            buttonBackground.setColor(Color.WHITE) // Changed to White for better contrast
+            buttonBackground.setColor(Color.WHITE)
             it.background = buttonBackground
             it.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.online_icon))
-            it.setPadding(20, 20, 20, 20) // Reduced padding for larger icon visibility
+            it.setPadding(20, 20, 20, 20)
 
             val params = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(140, 140)
             params.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
@@ -90,38 +88,48 @@ class SwipeButton @JvmOverloads constructor(
         this.onStateChangeListener = listener
     }
 
-    fun setState(active: Boolean, triggerListener: Boolean = true) {
+    fun setState(active: Boolean, triggerListener: Boolean = true, animate: Boolean = false) {
         this.active = active
-        if (active) {
-            expandButton(triggerListener)
+        if (width == 0) {
+            post {
+                if (active) {
+                    expandButton(triggerListener, animate)
+                } else {
+                    collapseButton(triggerListener, animate)
+                }
+            }
         } else {
-            collapseButton(triggerListener)
+            if (active) {
+                expandButton(triggerListener, animate)
+            } else {
+                collapseButton(triggerListener, animate)
+            }
         }
     }
 
-    private fun getButtonTouchListener(): OnTouchListener {
-        return OnTouchListener { v, event ->
+    private fun getButtonTouchListener(): View.OnTouchListener {
+        return View.OnTouchListener { v, event ->
+            if (slidingButton == null) return@OnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    currentAnimator?.cancel()
                     initialTouchX = event.rawX
                     initialX = slidingButton!!.x
-                    // Haptic feedback for touch
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val deltaX = event.rawX - initialTouchX
                     var newX = initialX + deltaX
-                    
-                    // Constrain within bounds
-                    val maxScroll = (width - slidingButton!!.width - 20).toFloat() // Account for margins
-                    if (newX < 10) newX = 10f
+
+                    val buttonW = if (slidingButton!!.width > 0) slidingButton!!.width else 140
+                    val maxScroll = (width - buttonW - 20).toFloat().coerceAtLeast(10f)
+                    if (newX < 10f) newX = 10f
                     if (newX > maxScroll) newX = maxScroll
-                    
+
                     slidingButton!!.x = newX
-                    
-                    // Subtle opacity change based on progress
-                    val progress = newX / maxScroll
+
+                    val progress = if (maxScroll > 0) newX / maxScroll else 0f
                     if (active) {
                         centerText?.alpha = progress.coerceIn(0.3f, 1f)
                     } else {
@@ -130,20 +138,21 @@ class SwipeButton @JvmOverloads constructor(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val maxScroll = (width - slidingButton!!.width - 20).toFloat()
+                    val buttonW = if (slidingButton!!.width > 0) slidingButton!!.width else 140
+                    val maxScroll = (width - buttonW - 20).toFloat().coerceAtLeast(10f)
                     if (active) {
-                        // If already Online, need to swipe back to Offline (left)
-                        if (slidingButton!!.x < maxScroll * 0.4) {
-                            collapseButton(true)
+                        // Swiping left (less than 60% maxScroll) when Online goes Offline
+                        if (slidingButton!!.x < maxScroll * 0.6f) {
+                            collapseButton(true, true)
                         } else {
-                            expandButton(false) // Stay Online
+                            expandButton(false, true) // Stay Online
                         }
                     } else {
-                        // If Offline, need to swipe to Online (right)
-                        if (slidingButton!!.x > maxScroll * 0.6) {
-                            expandButton(true)
+                        // Swiping right (greater than 40% maxScroll) when Offline goes Online
+                        if (slidingButton!!.x > maxScroll * 0.4f) {
+                            expandButton(true, true)
                         } else {
-                            collapseButton(false) // Stay Offline
+                            collapseButton(false, true) // Stay Offline
                         }
                     }
                     true
@@ -153,54 +162,81 @@ class SwipeButton @JvmOverloads constructor(
         }
     }
 
-    private fun expandButton(triggerListener: Boolean) {
-        val maxScroll = (width - slidingButton!!.width - 20).toFloat()
-        val animator = ObjectAnimator.ofFloat(slidingButton, "x", slidingButton!!.x, maxScroll)
-        animator.duration = 200
-        animator.interpolator = AccelerateDecelerateInterpolator()
-        animator.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                active = true
-                centerText?.text = "SWIPE TO GO OFFLINE"
-                centerText?.alpha = 1f
-                (background as GradientDrawable).setColor(Color.parseColor("#4CAF50"))
-                slidingButton?.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ofline_icon))
-                if (triggerListener) {
-                    val feedbackConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        android.view.HapticFeedbackConstants.CONFIRM
-                    } else {
-                        android.view.HapticFeedbackConstants.LONG_PRESS
+    private fun expandButton(triggerListener: Boolean, animate: Boolean = true) {
+        if (width == 0 || slidingButton == null || slidingButton!!.width == 0) {
+            post { expandButton(triggerListener, animate) }
+            return
+        }
+        active = true
+        centerText?.text = "SWIPE TO GO OFFLINE"
+        centerText?.alpha = 1f
+        (background as GradientDrawable).setColor(Color.parseColor("#4CAF50"))
+        slidingButton?.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ofline_icon))
+
+        val buttonW = slidingButton!!.width
+        val maxScroll = (width - buttonW - 20).toFloat().coerceAtLeast(10f)
+
+        currentAnimator?.cancel()
+        if (animate) {
+            val animator = ObjectAnimator.ofFloat(slidingButton, "x", slidingButton!!.x, maxScroll)
+            animator.duration = 200
+            animator.interpolator = AccelerateDecelerateInterpolator()
+            animator.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (triggerListener) {
+                        val feedbackConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            android.view.HapticFeedbackConstants.CONFIRM
+                        } else {
+                            android.view.HapticFeedbackConstants.LONG_PRESS
+                        }
+                        performHapticFeedback(feedbackConstant)
+                        onStateChangeListener?.onStateChange(active)
                     }
-                    performHapticFeedback(feedbackConstant)
-                    onStateChangeListener?.onStateChange(active)
                 }
+            })
+            currentAnimator = animator
+            animator.start()
+        } else {
+            slidingButton?.x = maxScroll
+            if (triggerListener) {
+                onStateChangeListener?.onStateChange(active)
             }
-        })
-        animator.start()
+        }
     }
 
-    private fun collapseButton(triggerListener: Boolean) {
-        val animator = ObjectAnimator.ofFloat(slidingButton, "x", slidingButton!!.x, 10f)
-        animator.duration = 200
-        animator.interpolator = AccelerateDecelerateInterpolator()
-        animator.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                active = false
-                centerText?.text = "SWIPE TO GO ONLINE"
-                centerText?.alpha = 1f
-                (background as GradientDrawable).setColor(Color.parseColor("#E0E0E0"))
-                slidingButton?.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.online_icon))
-                if (triggerListener) {
-                    val feedbackConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        android.view.HapticFeedbackConstants.CONFIRM
-                    } else {
-                        android.view.HapticFeedbackConstants.LONG_PRESS
+    private fun collapseButton(triggerListener: Boolean, animate: Boolean = true) {
+        if (slidingButton == null) return
+        active = false
+        centerText?.text = "SWIPE TO GO ONLINE"
+        centerText?.alpha = 1f
+        (background as GradientDrawable).setColor(Color.parseColor("#E0E0E0"))
+        slidingButton?.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.online_icon))
+
+        currentAnimator?.cancel()
+        if (animate) {
+            val animator = ObjectAnimator.ofFloat(slidingButton, "x", slidingButton!!.x, 10f)
+            animator.duration = 200
+            animator.interpolator = AccelerateDecelerateInterpolator()
+            animator.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (triggerListener) {
+                        val feedbackConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            android.view.HapticFeedbackConstants.CONFIRM
+                        } else {
+                            android.view.HapticFeedbackConstants.LONG_PRESS
+                        }
+                        performHapticFeedback(feedbackConstant)
+                        onStateChangeListener?.onStateChange(active)
                     }
-                    performHapticFeedback(feedbackConstant)
-                    onStateChangeListener?.onStateChange(active)
                 }
+            })
+            currentAnimator = animator
+            animator.start()
+        } else {
+            slidingButton?.x = 10f
+            if (triggerListener) {
+                onStateChangeListener?.onStateChange(active)
             }
-        })
-        animator.start()
+        }
     }
 }

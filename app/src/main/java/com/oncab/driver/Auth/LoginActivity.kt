@@ -83,7 +83,18 @@ class LoginActivity : BaseActivity() {
         progressDialog = ProgressDialog(this)
 
         if (intent.getBooleanExtra("session_expired", false)) {
-            showAlert("Session expired. Please log in again.")
+            val msg = intent.getStringExtra("session_expired_msg")
+                ?: "Your session has expired or was revoked on another device. Please log in again."
+            showSessionExpiredDialog(msg)
+        }
+
+        // Show message after registration completes and user is redirected here
+        if (intent.getBooleanExtra("from_registration", false)) {
+            val phonePref = intent.getStringExtra("mobile") ?: getSharedPreferences("loginPref", MODE_PRIVATE).getString("Phone", "")
+            if (!phonePref.isNullOrEmpty()) {
+                binding.etMobileNumber.setText(phonePref)
+            }
+            showAlert("Registration successful. Please login using the OTP sent to your mobile number.")
         }
 
         com.google.firebase.messaging.FirebaseMessaging.getInstance().token
@@ -204,6 +215,35 @@ class LoginActivity : BaseActivity() {
         // Indian mobile numbers: 10 digits, starts with 6, 7, 8, or 9
         val regex = "^[6-9]\\d{9}$".toRegex()
         return phone.matches(regex)
+    }
+
+    private fun showSessionExpiredDialog(message: String) {
+        val view = layoutInflater.inflate(R.layout.dialog_message, null)
+
+        val tvTitle = view.findViewById<TextView>(R.id.tvTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvMessage)
+        val btnOk = view.findViewById<MaterialButton>(R.id.btnOk)
+
+        tvTitle.text = "Session Expired"
+        tvMessage.text = message
+        btnOk.text = "Sign In Again"
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(view)
+            .create()
+
+        dialog.setCancelable(false)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnOk.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialog.show()
+
+        val displayMetrics = resources.displayMetrics
+        val width = (displayMetrics.widthPixels * 0.85).toInt()
+        dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     override fun showAlert(message: String) {

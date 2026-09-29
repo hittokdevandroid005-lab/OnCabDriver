@@ -182,7 +182,7 @@ class DocumentsActivity : BaseActivity() {
         docMapping.add(Triple("Mobile", listOf("mobile"), false))
         docMapping.add(Triple("Gender", listOf("sex"), false))
         
-        docMapping.add(Triple("Aadhaar Number", listOf("aadhar"), false))
+        docMapping.add(Triple("Aadhaar Number", listOf("aadhar_number"), false))
         docMapping.add(Triple("Aadhaar Card Front", listOf("aadhar_img"), true))
         docMapping.add(Triple("Aadhaar Card Back", listOf("aadhar_back_img"), true))
         

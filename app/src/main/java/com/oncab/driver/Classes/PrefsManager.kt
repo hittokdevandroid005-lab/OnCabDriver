@@ -2,6 +2,7 @@ package com.oncab.driver.Classes
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONObject
 
 /**
  * PROFESSIONAL PREFS MANAGER
@@ -107,7 +108,10 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_PHONE, value).apply()
 
     var isLogin: Boolean
-        get() = prefs.getString(KEY_IS_LOGIN, "") == "Yes"
+        get() {
+            val value = prefs.getString(KEY_IS_LOGIN, "") ?: ""
+            return value == "Yes" || value == "1" || value == "true"
+        }
         set(value) {
             prefs.edit().putString(KEY_IS_LOGIN, if (value) "Yes" else "No").commit()
         }
@@ -283,11 +287,161 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_LNG, value).apply()
 
     // --- HELPER METHODS ---
+    fun extractOrderData(json: JSONObject): JSONObject? {
+        val dataElement = json.opt("data") ?: return null
+        val innerObj = when (dataElement) {
+            is JSONObject -> dataElement
+            is org.json.JSONArray -> if (dataElement.length() > 0) dataElement.optJSONObject(0) else null
+            else -> null
+        } ?: return null
+        return innerObj.optJSONObject("order_details") ?: innerObj
+    }
+
+    fun restoreActiveOrderFromData(data: JSONObject): String {
+        val orderId = (data.optString("order_id").takeIf { it.isNotEmpty() && it != "null" }
+            ?: data.optString("id").takeIf { it.isNotEmpty() && it != "null" }
+            ?: data.optString("booking_order_id").takeIf { it.isNotEmpty() && it != "null" }
+            ?: data.optString("generate_order_id").takeIf { it.isNotEmpty() && it != "null" }
+            ?: "").replace("#", "").replace("/", "").trim()
+
+        if (orderId.isNotEmpty() && orderId != "null" && orderId != "0") {
+            val nameStr = (data.optString("name").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("user_name").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("customer_name").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "Customer")
+
+            val mobileStr = (data.optString("user_mobile").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("mobile").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("phone").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("driver_phone").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "")
+
+            val sourceStr = (data.optString("source").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("pickup_address").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("s_address").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "")
+
+            val destStr = (data.optString("destination").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("drop_address").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("d_address").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "")
+
+            val amountStr = (data.optString("amount").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("total_amount").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("price").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "0")
+
+            val sLatStr = (data.optString("source_lat").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("s_lat").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "0.0")
+
+            val sLongStr = (data.optString("source_long").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("s_long").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "0.0")
+
+            val dLatStr = (data.optString("destination_lat").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("d_lat").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "0.0")
+
+            val dLongStr = (data.optString("destination_long").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("d_long").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "0.0")
+
+            val stackId = (data.optString("driver_stack_id").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("stack_id").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "")
+
+            val custId = (data.optString("user_id").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("customer_id").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "")
+
+            val paymentTypeStr = (data.optString("payment_type").takeIf { it.isNotEmpty() && it != "null" }
+                ?: data.optString("payment_mode").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "CASH")
+
+            val statusStr = data.optString("status", "")
+            var step = 0
+            when {
+                statusStr.contains("Start", ignoreCase = true) || statusStr == "2" -> step = 2
+                statusStr.contains("Arriv", ignoreCase = true) || statusStr == "1" -> step = 1
+                statusStr.contains("Accept", ignoreCase = true) || statusStr.contains("Receive", ignoreCase = true) || statusStr == "0" -> step = 0
+            }
+
+            prefs.edit().apply {
+                putString(KEY_CURRENT_ORDER_ID, orderId)
+                putString(KEY_NAME, nameStr)
+                putString(KEY_USER_MOBILE, mobileStr)
+                putString(KEY_SOURCE, sourceStr)
+                putString(KEY_DESTINATION, destStr)
+                putString(KEY_AMOUNT, amountStr)
+                putString(KEY_S_LAT, sLatStr)
+                putString(KEY_S_LONG, sLongStr)
+                putString(KEY_D_LAT, dLatStr)
+                putString(KEY_D_LONG, dLongStr)
+                putString(KEY_PAYMENT_TYPE, paymentTypeStr)
+                putInt(KEY_TRIP_STATUS, step)
+                if (stackId.isNotEmpty()) putString(KEY_DRIVER_STACK_ID, stackId)
+                if (custId.isNotEmpty()) putString(KEY_CUSTOMER_ID, custId)
+            }.commit()
+        }
+        return orderId
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
-        // permanentPrefs are NOT cleared on logout usually, but you requested it earlier?
-        // Let's clear it too to be safe based on your previous request
         permanentPrefs.edit().clear().apply()
+    }
+
+    fun clearLoginState() {
+       prefs.edit().apply {
+           remove(KEY_DRIVER_ID)
+           remove(KEY_ID)
+           remove(KEY_DRIVER_NAME)
+           remove(KEY_PHONE)
+           remove(KEY_IS_LOGIN)
+           remove(KEY_FCM_TOKEN)
+           remove(KEY_DEVICE_ID)
+           remove(KEY_DRIVER_USER_ID)
+           remove(KEY_USER_ID)
+           remove(KEY_IS_CUSTOMER)
+           remove(KEY_IS_DRIVER)
+           remove(KEY_REFERRAL_ID)
+           remove(KEY_DRIVER_ADDRESS)
+           remove(KEY_DRIVER_TYPE_ID)
+           remove(KEY_ONLINE_STATUS)
+           remove(KEY_APPROVAL_STATUS)
+           remove(KEY_IS_APPROVED)
+           remove(KEY_HAS_CLAIMED_OFFER)
+           remove(KEY_VALIDITY_EXPIRY)
+           remove(KEY_HAS_SEEN_ROM_WARNING)
+           remove(KEY_GARAGE_ADDRESS)
+           remove(KEY_VEHICLE_TYPE_ID)
+           remove(KEY_CAR_TYPE_ID)
+           remove(KEY_CAR_ID)
+           remove(KEY_VEHICLE_ID)
+           remove(KEY_CURRENT_ORDER_ID)
+           remove(KEY_TRIP_STATUS)
+           remove(KEY_CUSTOMER_ID)
+           remove(KEY_SOURCE)
+           remove(KEY_DESTINATION)
+           remove(KEY_DRIVER_STACK_ID)
+           remove(KEY_USER_MOBILE)
+           remove(KEY_NAME)
+           remove(KEY_S_LAT)
+           remove(KEY_S_LONG)
+           remove(KEY_D_LAT)
+           remove(KEY_D_LONG)
+           remove(KEY_AMOUNT)
+           remove(KEY_PAYABLE_AMOUNT)
+           remove(KEY_ORIGINAL_AMOUNT)
+           remove(KEY_DISCOUNT_AMOUNT)
+           remove(KEY_PAYMENT_TYPE)
+           remove(KEY_PENDING_REG_ACTIVITY)
+           remove(KEY_BLUEBOOK_SKIPPED)
+           remove(KEY_LAT)
+           remove(KEY_LNG)
+       }.apply()
+       permanentPrefs.edit().clear().apply()
     }
 
     /**

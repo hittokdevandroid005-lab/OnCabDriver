@@ -525,9 +525,9 @@ class BlueBookActivity : BaseActivity() {
                             if (status == "200") {
                                 val objectData = obj.getJSONObject("data")
                                 val returnedCarId = objectData.getString("car_id")
+                                val prefsManager = com.oncab.driver.Classes.PrefsManager(this@BlueBookActivity)
+                                prefsManager.carId = returnedCarId
 
-//                                Toast.makeText(this@BlueBookActivity, "Upload Successful", Toast.LENGTH_SHORT).show()
-//                                showAlert("Upload Successful")
                                 val nextIntent = RegistrationFlowManager.getNextActivity(this@BlueBookActivity)
                                 if (nextIntent != null) {
                                     nextIntent.putExtra("car_id", returnedCarId)

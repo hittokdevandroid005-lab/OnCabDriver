@@ -111,7 +111,7 @@ class LocationService : Service() {
     private val visibilityChecker = object : Runnable {
         override fun run() {
             checkAppVisibilityAndManageLogo()
-            visibilityHandler.postDelayed(this, 3000)
+            visibilityHandler.postDelayed(this, 2000)
         }
     }
 
@@ -176,12 +176,12 @@ class LocationService : Service() {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             )
 
             params.gravity = Gravity.TOP or Gravity.START
-            params.x = 0
+            params.x = 20
             params.y = 200
 
             val logoContainer = floatingView!!.findViewById<View>(R.id.logo_container)
@@ -205,15 +205,18 @@ class LocationService : Service() {
                         MotionEvent.ACTION_MOVE -> {
                             params.x = initialX + (event.rawX - initialTouchX).toInt()
                             params.y = initialY + (event.rawY - initialTouchY).toInt()
-                            windowManager.updateViewLayout(floatingView, params)
+                            try {
+                                windowManager.updateViewLayout(floatingView, params)
+                            } catch (e: Exception) {}
                             return true
                         }
                         MotionEvent.ACTION_UP -> {
                             val duration = System.currentTimeMillis() - startTime
                             val distance = Math.sqrt(Math.pow((event.rawX - initialTouchX).toDouble(), 2.0) + Math.pow((event.rawY - initialTouchY).toDouble(), 2.0))
                             if (duration < 500 && distance < 20) {
-                                val intent = Intent(this@LocationService, Dashboard::class.java)
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                                val intent = Intent(this@LocationService, Dashboard::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
                                 startActivity(intent)
                             }
                             return true

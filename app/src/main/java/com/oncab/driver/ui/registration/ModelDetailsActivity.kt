@@ -324,6 +324,9 @@ class ModelDetailsActivity : BaseActivity() {
                             if (obj.getString("status") == "200") {
                                 val objectData = obj.getJSONObject("data")
                                 val returnedCarId = objectData.getString("car_id")
+                                val prefsManager = com.oncab.driver.Classes.PrefsManager(this@ModelDetailsActivity)
+                                prefsManager.carId = returnedCarId
+
                                 val nextIntent = RegistrationFlowManager.getNextActivity(this@ModelDetailsActivity)
                                 if (nextIntent != null) {
                                     nextIntent.putExtra("car_id", returnedCarId)

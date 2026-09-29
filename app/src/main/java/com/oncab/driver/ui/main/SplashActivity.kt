@@ -183,11 +183,14 @@ class SplashActivity : BaseActivity() {
     }
 
     private fun checkAndRequestPermissions() {
-        val isLogin = sharedPreferences.getString("isLogin", "")
+        val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
+        val isLogin = prefsManager.isLogin
+        val driverId = prefsManager.driverId
+        val isLoggedInUser = isLogin || driverId.isNotEmpty()
         
         // If not logged in, proceed to login/landing first. 
         // We'll ask for location specifically during login (Rapido style).
-        if (isLogin != "Yes" && isLogin != "1") {
+        if (!isLoggedInUser) {
             proceedToNextActivity()
             return
         }
@@ -302,38 +305,110 @@ class SplashActivity : BaseActivity() {
         val driverId = prefsManager.driverId
         val vehicleTypeId = prefsManager.vehicleTypeId
 
-        if (isLogin && sessionManager.isLoggedIn()) {
-            // Check for active order even if local prefs are empty (Recovery from Clear Data)
-            lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    val response = ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
-                    val respStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
-                    
+        val isLoggedInUser = isLogin || driverId.isNotEmpty()
+
+        if (isLoggedInUser) {
+            if (!prefsManager.isLogin) {
+                prefsManager.isLogin = true
+            }
+            if (!sessionManager.isLoggedIn() && driverId.isNotEmpty()) {
+                sessionManager.saveSession("session_$driverId", driverId, null, null)
+            }
+            prefsManager.remove("pending_registration_activity")
+            sharedPreferences.edit().remove("pending_registration_activity").commit()
+
+            val sessionId = sessionManager.getSessionId()
+            val hasRealServerSession = !sessionId.isNullOrBlank() &&
+                !sessionId.startsWith("session_") &&
+                !sessionManager.getAuthToken().isNullOrBlank()
+
+            if (hasRealServerSession) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val isSessionValid = validateSessionOnStartup(sessionManager, sessionId)
                     withContext(Dispatchers.Main) {
-                        if (respStr.isNotEmpty()) {
-                            val json = JSONObject(respStr)
-                            if (json.optString("status") == "200") {
-                                val data = json.optJSONObject("data")
-                                if (data != null) {
-                                    val orderId = data.optString("order_id", "").replace("#", "").replace("/", "").trim()
+                        if (!isSessionValid) {
+                            sessionManager.invalidateSessionAndClearPrefs(this@SplashActivity)
+                            startActivity(Intent(this@SplashActivity, LandingActivity::class.java))
+                            finish()
+                            return@withContext
+                        }
+                        continueNavigationAfterSessionCheck(prefsManager, vehicleTypeId, driverId)
+                    }
+                }
+                return
+            }
+
+            continueNavigationAfterSessionCheck(prefsManager, vehicleTypeId, driverId)
+            return
+        }
+
+        // NOT LOGGED IN OR SESSION EXPIRED
+        val pendingActivityName = sharedPreferences.getString("pending_registration_activity", "")
+
+        // SECURITY: Only resume registration if they haven't finished it yet (isLogin is false)
+        if (!isLogin && !pendingActivityName.isNullOrEmpty()) {
+            try {
+                val pendingActivityClass = Class.forName(pendingActivityName)
+                val intent = Intent(this, pendingActivityClass)
+                // Pass existing identifiers forward
+                intent.putExtra("phone", sharedPreferences.getString("Phone", ""))
+                intent.putExtra("mobile", sharedPreferences.getString("Phone", ""))
+                intent.putExtra("driver_id", sharedPreferences.getString("driver_id", ""))
+                intent.putExtra("car_id", sharedPreferences.getString("car_id", ""))
+                startActivity(intent)
+            } catch (e: Exception) {
+                Log.e("SPLASH_RESUME", "Failed to resume activity: $pendingActivityName", e)
+                startActivity(Intent(this, LandingActivity::class.java))
+            }
+        } else {
+            startActivity(Intent(this, LandingActivity::class.java))
+        }
+        finish()
+    }
+
+    private suspend fun validateSessionOnStartup(sessionManager: com.oncab.driver.Classes.SessionManager, sessionId: String): Boolean {
+        return try {
+            val response = ApiClient.apiService.validateSession(com.oncab.driver.Network.SessionValidationRequest(sessionId))
+            if (response.isSuccessful && response.body()?.valid == true) {
+                response.body()?.data?.expires_at?.let { expiresAt ->
+                    sessionManager.updateSessionExpiry(expiresAt)
+                }
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun continueNavigationAfterSessionCheck(prefsManager: com.oncab.driver.Classes.PrefsManager, vehicleTypeId: String, driverId: String) {
+        // Check for active order even if local prefs are empty (Recovery from Clear Data)
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val response = ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
+                val respStr = if (response.isSuccessful) response.body()?.string() ?: "" else ""
+
+                withContext(Dispatchers.Main) {
+                    if (respStr.isNotEmpty()) {
+                        val json = JSONObject(respStr)
+                        val statusVal = json.opt("status")
+                        val isStatusOk = statusVal == 200 || statusVal.toString() == "200"
+
+                        if (isStatusOk) {
+                            val data = prefsManager.extractOrderData(json)
+                            if (data != null) {
+                                val serverStatus = data.optString("status", "")
+                                val isCancelled = serverStatus.contains("Cancel", ignoreCase = true) ||
+                                                  serverStatus.contains("Decline", ignoreCase = true) ||
+                                                  serverStatus.equals("No", ignoreCase = true)
+
+                                if (!isCancelled) {
+                                    val orderId = prefsManager.restoreActiveOrderFromData(data)
                                     if (orderId.isNotEmpty() && orderId != "null") {
-                                        // Restore order details into PrefsManager for seamless recovery
-                                        prefsManager.currentOrderId = orderId
-                                        prefsManager.customerName = data.optString("name", "Customer")
-                                        prefsManager.userMobile = data.optString("user_mobile", "")
-                                        prefsManager.source = data.optString("source", "")
-                                        prefsManager.destination = data.optString("destination", "")
-                                        prefsManager.amount = data.optString("amount", "0")
-                                        prefsManager.sLat = data.optString("s_lat", "0.0")
-                                        prefsManager.sLong = data.optString("s_long", "0.0")
-                                        prefsManager.dLat = data.optString("d_lat", "0.0")
-                                        prefsManager.dLong = data.optString("d_long", "0.0")
-                                        
-                                        // Map status to localTripStep (Assuming server has status 0, 1, 2 etc)
-                                        // or determine based on 'status' string if provided
-                                        
                                         val intent = Intent(this@SplashActivity, AcceptActivity::class.java).apply {
                                             putExtra("order_id", orderId)
+                                            putExtra("driver_stack_id", prefsManager.driverStackId)
                                         }
                                         startActivity(intent)
                                         finish()
@@ -342,34 +417,14 @@ class SplashActivity : BaseActivity() {
                                 }
                             }
                         }
-                        
-                        // Normal flow if no active ride found
-                        navigateToDashboard(vehicleTypeId)
                     }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) { navigateToDashboard(vehicleTypeId) }
+
+                    // Normal flow if no active ride found
+                    navigateToDashboard(vehicleTypeId)
                 }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { navigateToDashboard(vehicleTypeId) }
             }
-        } else {
-            val pendingActivityName = sharedPreferences.getString("pending_registration_activity", "")
-            if (!pendingActivityName.isNullOrEmpty()) {
-                try {
-                    val pendingActivityClass = Class.forName(pendingActivityName)
-                    val intent = Intent(this, pendingActivityClass)
-                    // Pass existing identifiers forward
-                    intent.putExtra("phone", sharedPreferences.getString("Phone", ""))
-                    intent.putExtra("mobile", sharedPreferences.getString("Phone", ""))
-                    intent.putExtra("driver_id", sharedPreferences.getString("driver_id", ""))
-                    intent.putExtra("car_id", sharedPreferences.getString("car_id", ""))
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    Log.e("SPLASH_RESUME", "Failed to resume activity: $pendingActivityName", e)
-                    startActivity(Intent(this, LandingActivity::class.java))
-                }
-            } else {
-                startActivity(Intent(this, LandingActivity::class.java))
-            }
-            finish()
         }
     }
 
