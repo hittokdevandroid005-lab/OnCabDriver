@@ -505,8 +505,14 @@ class Dashboard : BaseActivity() {
     private fun checkGpsStatus() {
         // Rapido-style: If logged in, we highly prefer GPS to be ON for map and accuracy
         val sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
-        val isLogin = sharedPreferences.getString("isLogin", "")
-        if (isLogin != "Yes" && isLogin != "1") return
+        val isLoginValue = sharedPreferences.all["isLogin"]
+        val isLogin = when (isLoginValue) {
+            is Boolean -> isLoginValue
+            is String -> isLoginValue == "Yes" || isLoginValue == "1" || isLoginValue.equals("true", true)
+            is Int -> isLoginValue == 1
+            else -> false
+        }
+        if (!isLogin) return
 
         val locationRequest = com.google.android.gms.location.LocationRequest.Builder(
             com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, 1000

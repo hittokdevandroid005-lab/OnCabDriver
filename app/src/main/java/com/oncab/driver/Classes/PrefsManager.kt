@@ -109,8 +109,13 @@ class PrefsManager(context: Context) {
 
     var isLogin: Boolean
         get() {
-            val value = prefs.getString(KEY_IS_LOGIN, "") ?: ""
-            return value == "Yes" || value == "1" || value == "true"
+            val storedValue = prefs.all[KEY_IS_LOGIN]
+            return when (storedValue) {
+                is Boolean -> storedValue
+                is String -> storedValue.equals("Yes", true) || storedValue == "1" || storedValue.equals("true", true)
+                is Int -> storedValue == 1
+                else -> false
+            }
         }
         set(value) {
             prefs.edit().putString(KEY_IS_LOGIN, if (value) "Yes" else "No").commit()

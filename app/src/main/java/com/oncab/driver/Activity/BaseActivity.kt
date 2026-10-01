@@ -145,7 +145,15 @@ open class BaseActivity : AppCompatActivity() {
         }
 
         override fun getString(key: String, defValue: String?): String? {
-            val result = delegate.getString(key, defValue)
+            val rawValue = delegate.all[key]
+            val result = when (rawValue) {
+                is String -> rawValue
+                is Boolean -> if (rawValue) "true" else "false"
+                is Int -> rawValue.toString()
+                is Long -> rawValue.toString()
+                is Float -> rawValue.toString()
+                else -> defValue
+            }
             Log.d("PrefDebug", "🔑 [GET STRING] key=\"$key\" -> \"$result\"")
             return result
         }

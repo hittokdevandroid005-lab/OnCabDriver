@@ -44,7 +44,17 @@
                 android:textSize="18sp" />
 
         </LinearLayout>
-
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Standard bike ➔ four wheeler &amp; ride driver app"
+            android:textAlignment="center"
+            android:textColor="#4B5563"
+            android:textStyle="bold"
+            android:layout_centerInParent="true"
+            android:layout_above="@+id/llBottom"
+            android:textSize="16sp" />
         <LinearLayout
             android:id="@+id/llBottom"
             android:layout_width="match_parent"

@@ -9,6 +9,7 @@ import com.facebook.appevents.AppEventsLogger
 import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.OnMapsSdkInitializedCallback
 import com.oncab.driver.Network.ApiClient
+import com.oncab.driver.Network.BusApiClient
 import com.oncab.driver.Classes.SessionManager
 import com.oncab.driver.Network.SessionValidationRequest
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ class OnCabDriverApplication : Application() {
         
         // Initialize ApiClient and SessionManager
         ApiClient.init(this)
+        BusApiClient.init(this)
 
         // Initialize Firebase
         FirebaseApp.initializeApp(this)

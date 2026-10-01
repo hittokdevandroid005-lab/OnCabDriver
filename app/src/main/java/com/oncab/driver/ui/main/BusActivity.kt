@@ -32,7 +32,7 @@ class BusActivity : AppCompatActivity() {
                 R.id.shuttle_home -> replaceFragment(BusHomeFragment())
                 R.id.shuttle_rides -> replaceFragment(ShuttleDashboardFragment())
                 R.id.shuttle_active -> replaceFragment(TripDetailsFragment())
-                R.id.shuttle_earnings -> replaceFragment(PreTripCheckFragment()) // Placeholder for now
+            /*    R.id.shuttle_earnings -> replaceFragment(PreTripCheckFragment()) // Placeholder for now*/
                 R.id.shuttle_profile -> replaceFragment(TripSummaryFragment()) // Placeholder for now
             }
             true

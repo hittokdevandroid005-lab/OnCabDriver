@@ -328,7 +328,7 @@ class SplashActivity : BaseActivity() {
                     withContext(Dispatchers.Main) {
                         if (!isSessionValid) {
                             sessionManager.invalidateSessionAndClearPrefs(this@SplashActivity)
-                            startActivity(Intent(this@SplashActivity, LandingActivity::class.java))
+                            startActivity(Intent(this@SplashActivity, AppModeSelectionActivity::class.java))
                             finish()
                             return@withContext
                         }
@@ -350,7 +350,6 @@ class SplashActivity : BaseActivity() {
             try {
                 val pendingActivityClass = Class.forName(pendingActivityName)
                 val intent = Intent(this, pendingActivityClass)
-                // Pass existing identifiers forward
                 intent.putExtra("phone", sharedPreferences.getString("Phone", ""))
                 intent.putExtra("mobile", sharedPreferences.getString("Phone", ""))
                 intent.putExtra("driver_id", sharedPreferences.getString("driver_id", ""))
@@ -358,10 +357,10 @@ class SplashActivity : BaseActivity() {
                 startActivity(intent)
             } catch (e: Exception) {
                 Log.e("SPLASH_RESUME", "Failed to resume activity: $pendingActivityName", e)
-                startActivity(Intent(this, LandingActivity::class.java))
+                startActivity(Intent(this, AppModeSelectionActivity::class.java))
             }
         } else {
-            startActivity(Intent(this, LandingActivity::class.java))
+            startActivity(Intent(this, AppModeSelectionActivity::class.java))
         }
         finish()
     }
@@ -429,7 +428,10 @@ class SplashActivity : BaseActivity() {
     }
 
     private fun navigateToDashboard(vehicleTypeId: String) {
-        if (vehicleTypeId == "6") {
+        val selectedMode = sharedPreferences.getString("app_mode", "cab")
+        val isShuttle = selectedMode == "shuttle" || vehicleTypeId == "6"
+
+        if (isShuttle) {
             startActivity(Intent(this, BusActivity::class.java))
         } else {
             startActivity(Intent(this, Dashboard::class.java))

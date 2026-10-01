@@ -13,10 +13,6 @@
         android:title="Shuttle"
         android:icon="@drawable/shuttle_bus" />
 
-    <item android:id="@+id/shuttle_earnings"
-        android:title="Earnings"
-        android:icon="@drawable/earning01" />
-
     <item android:id="@+id/shuttle_profile"
         android:title="Profile"
         android:icon="@drawable/account" />
