@@ -3,91 +3,148 @@ package com.oncab.driver.Network
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
-import retrofit2.http.FieldMap
-import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface BusApiService {
-    @FormUrlEncoded
-    @POST("api/bus-driver/auth/login-otp")
+    @POST("api2/bus-driver/auth/login-otp")
     suspend fun sendLoginOtp(
-        @FieldMap params: Map<String, String>
-    ): Response<ResponseBody>
-
-    @FormUrlEncoded
-    @POST("api/bus-driver/auth/verify-otp")
-    suspend fun verifyLoginOtp(
-        @FieldMap params: Map<String, String>
-    ): Response<ResponseBody>
-
-    @GET("api/bus-driver/profile")
-    suspend fun getProfile(
-        @Header("Authorization") token: String
-    ): Response<ResponseBody>
-
-    @PATCH("api/bus-driver/duty-status")
-    suspend fun updateDutyStatus(
-        @Header("Authorization") token: String,
         @Body params: Map<String, String>
     ): Response<ResponseBody>
 
-    @GET("api/bus-driver/assigned-trips")
+    @POST("api2/bus-driver/auth/verify-otp")
+    suspend fun verifyLoginOtp(
+        @Body params: Map<String, String>
+    ): Response<ResponseBody>
+
+    @GET("api2/bus-driver/profile")
+    suspend fun getProfile(
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @PUT("api2/bus-driver/profile")
+    suspend fun updateProfile(
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @PATCH("api2/bus-driver/duty-status")
+    suspend fun updateDutyStatus(
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/available-schedules")
+    suspend fun getAvailableSchedules(
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/accept-assignment")
+    suspend fun acceptAssignment(
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/my-assignments")
+    suspend fun getMyAssignments(
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/assignments/{assignmentId}/start")
+    suspend fun startAssignment(
+        @Path("assignmentId") assignmentId: String,
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/assignments/{assignmentId}/complete")
+    suspend fun completeAssignment(
+        @Path("assignmentId") assignmentId: String,
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @GET("api2/bus-driver/assigned-trips")
     suspend fun getAssignedTrips(
-        @Header("Authorization") token: String,
         @Query("status") status: String? = null,
-        @Query("date") date: String? = null
+        @Query("date") date: String? = null,
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @GET("api/bus-driver/trips/{tripId}/manifest")
+    @GET("api2/bus-driver/trips/{tripId}")
+    suspend fun getTripById(
+        @Path("tripId") tripId: String,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/trips/{tripId}/start")
+    suspend fun startTripById(
+        @Path("tripId") tripId: String,
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/trips/{tripId}/complete")
+    suspend fun completeTripById(
+        @Path("tripId") tripId: String,
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @GET("api2/bus-driver/trips/{tripId}/manifest")
     suspend fun getTripManifest(
-        @Header("Authorization") token: String,
-        @Path("tripId") tripId: Int
+        @Path("tripId") tripId: String,
+        @Query("boarding_status") boardingStatus: String? = null,
+        @Query("search") search: String? = null,
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @POST("api/bus-driver/trips/{tripId}/start")
-    suspend fun startTrip(
-        @Header("Authorization") token: String,
-        @Path("tripId") tripId: Int
-    ): Response<ResponseBody>
-
-    @POST("api/bus-driver/trips/{tripId}/complete")
-    suspend fun completeTrip(
-        @Header("Authorization") token: String,
-        @Path("tripId") tripId: Int
-    ): Response<ResponseBody>
-
-    @POST("api/bus-driver/scan-boarding-pass")
+    @POST("api2/bus-driver/scan-boarding-pass")
     suspend fun scanBoardingPass(
-        @Header("Authorization") token: String,
-        @Body params: Map<String, Any>
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @POST("api/bus-driver/confirm-boarding")
+    @POST("api2/bus-driver/confirm-boarding")
     suspend fun confirmBoarding(
-        @Header("Authorization") token: String,
-        @Body params: Map<String, Any>
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @POST("api/bus-driver/location/update")
+    @POST("api2/bus-driver/manual-verify-boarding")
+    suspend fun manualVerifyBoarding(
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus-driver/location/update")
     suspend fun updateLocation(
-        @Header("Authorization") token: String,
-        @Body params: Map<String, Any>
+        @Body params: Map<String, String>,
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @GET("api/bus-driver/earnings")
+    @GET("api2/bus-driver/earnings")
     suspend fun getEarnings(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
-    @GET("api/bus-driver/history")
+    @GET("api2/bus-driver/history")
     suspend fun getHistory(
-        @Header("Authorization") token: String,
         @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 10
+        @Query("limit") limit: Int = 20,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    @POST("api2/bus/routes")
+    suspend fun getBusRoutes(
+        @Body params: Map<String, String> = emptyMap(),
+        @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 }

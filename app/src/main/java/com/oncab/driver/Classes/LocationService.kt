@@ -310,6 +310,27 @@ class LocationService : Service() {
         statusParams["type"] = "update_location"
 
         serviceScope.launch {
+            val appMode = sharedPreferences?.getString("app_mode", "") ?: ""
+            val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
+
+            if (appMode == "shuttle" || busToken.isNotEmpty()) {
+                try {
+                    val activeTripId = sharedPreferences?.getString("active_trip_id", "") ?: ""
+                    val locParams = mutableMapOf<String, String>(
+                        "latitude" to lat,
+                        "longitude" to lang,
+                        "speed" to "0.0",
+                        "heading" to "0.0"
+                    )
+                    if (activeTripId.isNotEmpty()) {
+                        locParams["trip_id"] = activeTripId
+                    }
+                    com.oncab.driver.Network.BusApiClient.apiService.updateLocation(params = locParams)
+                } catch (e: Exception) {
+                    Log.e("SHUTTLE_LOCATION", "Shuttle location update failed: ${e.message}")
+                }
+            }
+
             val now = System.currentTimeMillis()
 
             // Respect server-specified retry window (from previous 429 Retry-After)

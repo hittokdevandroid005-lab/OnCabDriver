@@ -3,191 +3,570 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC">
+    android:background="#0B132B">
 
-    <androidx.core.widget.NestedScrollView
+    <!-- 1. Google Map Container (Full Screen Background) -->
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/mapFragment"
+        android:name="com.google.android.gms.maps.SupportMapFragment"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        app:layout_constraintBottom_toTopOf="@+id/btnStartTrip"
+        android:layout_height="match_parent" />
+
+    <!-- 2. Top Header Banner -->
+    <LinearLayout
+        android:id="@+id/topHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
+        android:background="#0F172A"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
+        <RelativeLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:layout_height="wrap_content">
+
+            <ImageView
+                android:id="@+id/btnBack"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_centerVertical="true"
+                android:src="@drawable/back01"
+                app:tint="#FFFFFF" />
 
             <TextView
+                android:id="@+id/tvRouteName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_toEndOf="@id/btnBack"
+                android:layout_marginStart="12dp"
                 android:fontFamily="@font/roboto_bold"
-                android:text="Kolkata ➔ Airport"
-                android:textColor="#111827"
-                android:textSize="20sp" />
+                android:text="Garia - Sector V"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp" />
+
+            <ImageView
+                android:id="@+id/btnManifestList"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:src="@drawable/checklist"
+                app:tint="#FFFFFF" />
+        </RelativeLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvTripIdPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ID: TXDJP3"
+                android:textColor="#94A3B8"
+                android:textSize="11sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/button_background01"
-                android:backgroundTint="#F59E0B"
+                android:text="  |  "
+                android:textColor="#475569"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvPassengerStats"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#062C1B"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="2dp"
-                android:text="AC Shuttle"
-                android:textColor="@color/white"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:text="1 / 40 Seats Filled"
+                android:textColor="#10B981"
+                android:textSize="11sp"
+                android:fontFamily="@font/roboto_bold" />
 
-            <!-- Summary Row -->
+            <TextView
+                android:id="@+id/tvBusBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="#062C1B"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="TRIP STARTED"
+                android:textColor="#10B981"
+                android:textSize="11sp"
+                android:fontFamily="@font/roboto_bold" />
+        </LinearLayout>
+
+        <!-- Primary Action Banner: START TRIP / MARK COMPLETE -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#334155"
+            app:strokeWidth="1dp">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:orientation="horizontal">
+                android:padding="8dp"
+                android:gravity="center"
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:layout_width="0dp"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnStartTrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:text="MARK COMPLETE"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/roboto_bold"
+                    app:backgroundTint="#10B981"
+                    app:cornerRadius="10dp" />
+
+                <TextView
+                    android:id="@+id/tvDistanceSubtitle"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Duration"
-                        android:textColor="#64748B"
-                        android:textSize="12sp" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="1h 15m"
-                        android:textColor="#111827"
-                        android:textSize="14sp"
-                        android:fontFamily="@font/roboto_bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Distance"
-                        android:textColor="#64748B"
-                        android:textSize="12sp" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="35.6 km"
-                        android:textColor="#111827"
-                        android:textSize="14sp"
-                        android:fontFamily="@font/roboto_bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Passengers"
-                        android:textColor="#64748B"
-                        android:textSize="12sp" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="18 / 24"
-                        android:textColor="#111827"
-                        android:textSize="14sp"
-                        android:fontFamily="@font/roboto_bold" />
-                </LinearLayout>
-
+                    android:layout_marginTop="2dp"
+                    android:text="24.5 km from final stop"
+                    android:textColor="#94A3B8"
+                    android:textSize="11sp" />
             </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="ROUTE &amp; STOPS"
-                android:textColor="#475569"
-                android:textSize="13sp"
-                android:fontFamily="@font/roboto_bold" />
+    </LinearLayout>
 
-            <!-- Route Stop Items Placeholder -->
-            <View
+    <!-- 3. Floating Stop Cards Overlay on Map -->
+    <LinearLayout
+        android:id="@+id/layoutStopCardsOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        app:layout_constraintTop_toBottomOf="@id/topHeader">
+
+        <!-- Current Stop Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp"
+            app:strokeColor="#F59E0B"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="200dp"
-                android:layout_marginTop="16dp"
-                android:background="#F1F5F9" />
-
-            <TextView
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="VEHICLE &amp; DRIVER"
-                android:textColor="#475569"
-                android:textSize="13sp"
-                android:fontFamily="@font/roboto_bold" />
+                android:padding="10dp"
+                android:orientation="vertical">
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="#F1F5F9"
-                app:strokeWidth="0dp">
+                <TextView
+                    android:id="@+id/tvCurrentStopName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Garia #1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/roboto_bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:padding="16dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal">
 
-                    <ImageView
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:src="@drawable/bus"
-                        app:tint="#1e293b" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/tvCurrentStopSched"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:orientation="vertical">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="WB 01 AB 1234"
-                            android:textColor="#111827"
-                            android:textSize="15sp"
-                            android:fontFamily="@font/roboto_bold" />
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Volvo AC Bus"
-                            android:textColor="#64748B"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:layout_weight="1"
+                        android:text="SCHED 06:30 AM"
+                        android:textColor="#3B82F6"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/tvCurrentStopActual"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="ACTUAL 06:28 AM"
+                        android:textColor="#10B981"
+                        android:textSize="10sp"
+                        android:fontFamily="@font/roboto_bold" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <Space android:layout_width="10dp" android:layout_height="1dp" />
+
+        <!-- Next Stop Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp"
+            app:strokeColor="#334155"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvNextStopName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ruby Stop"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/roboto_bold" />
+
+                <TextView
+                    android:id="@+id/tvNextStopSched"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="SCHED 07:15 AM"
+                    android:textColor="#94A3B8"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+    </LinearLayout>
+
+    <!-- 4. Floating Map Control Buttons on Right Edge -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="12dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layoutStopCardsOverlay">
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/btnRecenterLocation"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:src="@drawable/navigation"
+            app:fabSize="mini"
+            android:layout_gravity="center"
+            app:backgroundTint="#1E293B"
+             />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/btnToggleEmbeddedScanner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:src="@drawable/camera"
+            app:fabSize="normal"
+            app:backgroundTint="#EF4444"
+            app:tint="#FFFFFF" />
+    </LinearLayout>
+
+    <!-- 5. Embedded Floating Camera Scanner Window (Over Map as seen in Image 2!) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardEmbeddedScannerWindow"
+        android:layout_width="230dp"
+        android:layout_height="230dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="8dp"
+        app:cardBackgroundColor="#0F172A"
+        app:strokeColor="#EF4444"
+        app:strokeWidth="2dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/bottomStopNavSheet">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <com.journeyapps.barcodescanner.DecoratedBarcodeView
+                android:id="@+id/embeddedBarcodeScanner"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ImageView
+                android:id="@+id/btnCloseEmbeddedScanner"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_alignParentEnd="true"
+                android:layout_alignParentTop="true"
+                android:layout_margin="8dp"
+                android:src="@drawable/close"
+                app:tint="#FFFFFF" />
+        </RelativeLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 6. Floating "BOARDING CONFIRMED!" Popup Dialog Overlay over Map -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardBoardingConfirmedOverlay"
+        android:layout_width="260dp"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="#0B132B"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="12dp"
+        app:strokeColor="#10B981"
+        app:strokeWidth="2dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="20dp"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="#062C1B"
+                android:gravity="center"
+                android:text="✓"
+                android:textColor="#10B981"
+                android:textSize="28sp"
+                android:fontFamily="@font/roboto_bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="BOARDING CONFIRMED!"
+                android:textColor="#10B981"
+                android:textSize="14sp"
+                android:fontFamily="@font/roboto_bold" />
+
+            <TextView
+                android:id="@+id/tvConfirmedRiderName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Debjit (U9AJ2T)"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:fontFamily="@font/roboto_bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="#1E293B"
+                android:padding="10dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="NUMBER OF SEATS"
+                    android:textColor="#94A3B8"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/tvConfirmedSeatsCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1"
+                    android:textColor="#F59E0B"
+                    android:textSize="20sp"
+                    android:fontFamily="@font/roboto_bold" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDismissConfirmed"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="14dp"
+                android:text="OK"
+                android:textColor="#FFFFFF"
+                app:backgroundTint="#10B981"
+                app:cornerRadius="10dp" />
 
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnStartTrip"
+    <!-- 7. Bottom Sheet Stop Navigation Bar & Rider OTP Verification -->
+    <LinearLayout
+        android:id="@+id/bottomStopNavSheet"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_margin="20dp"
-        android:text="START TRIP"
-        android:fontFamily="@font/roboto_bold"
-        app:backgroundTint="#4F46E5"
-        app:cornerRadius="16dp"
-        app:layout_constraintBottom_toBottomOf="parent" />
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#0F172A"
+        android:padding="14dp"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <!-- Stop Navigation Row (< Garia 📍 >) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnPrevStop"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:gravity="center"
+                android:text="❮"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:fontFamily="@font/roboto_bold" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvNavStopName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Garia Stop 📍"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:fontFamily="@font/roboto_bold" />
+
+                <TextView
+                    android:id="@+id/tvNavStopPickups"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="1 Pickups | 0 Drops"
+                    android:textColor="#10B981"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnNextStop"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:gravity="center"
+                android:text="❯"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:fontFamily="@font/roboto_bold" />
+        </LinearLayout>
+
+        <!-- Rider OTP Verification Row -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardRiderOtpVerification"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="#1E293B"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#062C1B"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="VERIFY RIDER OTP / PIN"
+                    android:textColor="#10B981"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Enter the 4-digit PIN shared by the rider to confirm boarding."
+                    android:textColor="#94A3B8"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etRiderPinInput"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/button_background01"
+                        android:backgroundTint="#0F172A"
+                        android:hint="Enter 4-Digit PIN"
+                        android:inputType="number"
+                        android:maxLength="4"
+                        android:paddingHorizontal="12dp"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:textSize="14sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnConfirmRiderPin"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:text="VERIFY"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp"
+                        android:fontFamily="@font/roboto_bold"
+                        app:backgroundTint="#10B981"
+                        app:cornerRadius="8dp" />
+                </LinearLayout>
+
+                <!-- Manifest Pickups List Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenManifest"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="8dp"
+                    android:text="📋  VIEW PASSENGER MANIFEST"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold"
+                    app:backgroundTint="#334155"
+                    app:cornerRadius="8dp" />
+
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+    </LinearLayout>
+
+    <!-- Hidden elements for code compatibility -->
+    <TextView android:id="@+id/tvStatusPill" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <TextView android:id="@+id/tvVehicleNumber" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <TextView android:id="@+id/tvVehicleModel" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <TextView android:id="@+id/tvDepartureTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <TextView android:id="@+id/tvArrivalTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

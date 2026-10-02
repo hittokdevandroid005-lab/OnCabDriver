@@ -1,8 +1,8 @@
 package com.oncab.driver.Fragment
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,8 +10,7 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.integration.android.IntentIntegrator
-import com.oncab.driver.Network.ApiClient
-import com.oncab.driver.R
+import com.oncab.driver.Network.BusApiClient
 import com.oncab.driver.databinding.FragmentVerifyPassengerBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,7 +21,10 @@ class VerifyPassengerFragment : Fragment() {
 
     private var _binding: FragmentVerifyPassengerBinding? = null
     private val binding get() = _binding!!
+
     private var currentBookingId: String = ""
+    private var activeTripId: String = ""
+    private var activeAssignmentId: String = ""
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentVerifyPassengerBinding.inflate(inflater, container, false)
@@ -32,16 +34,18 @@ class VerifyPassengerFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Indigo theme visual adjustments if needed here
-        
+        val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+        activeTripId = prefs.getString("active_trip_id", "") ?: ""
+        activeAssignmentId = prefs.getString("assignment_id", "") ?: ""
+
         binding.cardScanner.setOnClickListener {
             startQrScanner()
         }
 
         binding.btnVerify.setOnClickListener {
-            val pin = binding.etPin.text?.toString() ?: ""
+            val pin = binding.etPin.text?.toString()?.trim() ?: ""
             if (pin.length < 4) {
-                Toast.makeText(requireContext(), "Please enter 4-digit PIN", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "Please enter valid 4-digit PIN", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             confirmBoarding(pin)
@@ -49,7 +53,6 @@ class VerifyPassengerFragment : Fragment() {
     }
 
     private fun startQrScanner() {
-        // Use IntentIntegrator for reliable result delivery
         val integrator = IntentIntegrator.forSupportFragment(this)
         integrator.setPrompt("Scan Passenger Ticket QR")
         integrator.setOrientationLocked(false)
@@ -61,7 +64,7 @@ class VerifyPassengerFragment : Fragment() {
         val result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (result != null) {
             if (result.contents == null) {
-                Toast.makeText(requireContext(), "Scan Cancelled", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "Scan cancelled", Toast.LENGTH_SHORT).show()
             } else {
                 handleScannedCode(result.contents)
             }
@@ -71,45 +74,41 @@ class VerifyPassengerFragment : Fragment() {
     }
 
     private fun handleScannedCode(code: String) {
-        val prefs = requireContext().getSharedPreferences("loginPref", 0)
-        // Assignment ID is critical for bus-driver APIs
-        val assignmentId = prefs.getString("assignment_id", "") ?: ""
-
-        if (assignmentId.isEmpty()) {
-            Toast.makeText(requireContext(), "Assignment ID not found. Please refresh schedules.", Toast.LENGTH_LONG).show()
-            return
-        }
-
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // Strict adherence to API documentation provided by user
-                val params = mapOf(
-                    "assignment_id" to assignmentId,
+                val params = mutableMapOf<String, String>(
                     "boarding_pass_code" to code
                 )
-                
-                val response = ApiClient.apiService.scanBoardingPass(params)
-                val responseStr = response.body()?.string() ?: response.errorBody()?.string() ?: ""
-                
+                if (activeTripId.isNotEmpty()) params["trip_id"] = activeTripId
+                if (activeAssignmentId.isNotEmpty()) params["assignment_id"] = activeAssignmentId
+
+                val response = BusApiClient.apiService.scanBoardingPass(params = params)
+                val responseStr = if (response.isSuccessful) response.body()?.string() ?: "" else response.errorBody()?.string() ?: ""
+
                 withContext(Dispatchers.Main) {
                     if (response.isSuccessful) {
                         val json = JSONObject(responseStr)
                         val data = json.optJSONObject("data")
-                        currentBookingId = data?.optString("booking_id") ?: ""
-                        
-                        val passengerName = data?.optString("passenger_name") ?: "Passenger"
-                        Toast.makeText(requireContext(), "Verified: $passengerName. Please enter PIN.", Toast.LENGTH_LONG).show()
-                        
-                        // Focus on PIN entry
+                        currentBookingId = data?.optString("booking_id", "") ?: ""
+
+                        val passengerName = data?.optString("passenger_name", "Passenger") ?: "Passenger"
+                        val seats = data?.optJSONArray("seat_numbers")?.optString(0) ?: "Seat"
+
+                        Toast.makeText(
+                            requireContext(),
+                            "Valid Ticket: $passengerName ($seats). Please enter 4-digit PIN.",
+                            Toast.LENGTH_LONG
+                        ).show()
+
                         binding.etPin.requestFocus()
                     } else {
-                        val msg = try { JSONObject(responseStr).optString("message", "Scan failed") } catch(e:Exception) { "Scan failed" }
+                        val msg = parseErrorMessage(responseStr, "Invalid Boarding Pass")
                         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), "Network Error during scan", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "Network error scanning ticket", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -117,40 +116,46 @@ class VerifyPassengerFragment : Fragment() {
 
     private fun confirmBoarding(pin: String) {
         if (currentBookingId.isEmpty()) {
-            Toast.makeText(requireContext(), "Please scan ticket QR first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Please scan ticket QR code first", Toast.LENGTH_SHORT).show()
             return
         }
-
-        val prefs = requireContext().getSharedPreferences("loginPref", 0)
-        val assignmentId = prefs.getString("assignment_id", "") ?: ""
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val params = mapOf(
-                    "assignment_id" to assignmentId,
                     "booking_id" to currentBookingId,
                     "boarding_pin" to pin
                 )
-                
-                val response = ApiClient.apiService.confirmBoarding(params)
-                val responseStr = response.body()?.string() ?: response.errorBody()?.string() ?: ""
+
+                val response = BusApiClient.apiService.confirmBoarding(params = params)
+                val responseStr = if (response.isSuccessful) response.body()?.string() ?: "" else response.errorBody()?.string() ?: ""
 
                 withContext(Dispatchers.Main) {
                     if (response.isSuccessful) {
-                        Toast.makeText(requireContext(), "Boarding Confirmed Successfully!", Toast.LENGTH_LONG).show()
-                        // Reset for next passenger
+                        val json = JSONObject(responseStr)
+                        val msg = json.optString("message", "Boarding Confirmed Successfully!")
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+
                         binding.etPin.text?.clear()
                         currentBookingId = ""
                     } else {
-                        val msg = try { JSONObject(responseStr).optString("message", "Confirmation failed") } catch(e:Exception) { "Confirmation failed" }
+                        val msg = parseErrorMessage(responseStr, "Confirmation failed")
                         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), "Network Error during confirmation", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "Network error confirming boarding", Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    private fun parseErrorMessage(jsonStr: String, fallback: String): String {
+        return try {
+            JSONObject(jsonStr).optString("message", fallback)
+        } catch (_: Exception) {
+            fallback
         }
     }
 

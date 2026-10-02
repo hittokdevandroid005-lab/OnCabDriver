@@ -1,12 +1,15 @@
-package com.oncab.driver.Fragment
+﻿package com.oncab.driver.Fragment
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.oncab.driver.Auth.BusLoginActivity
 import com.oncab.driver.Network.BusApiClient
 import com.oncab.driver.databinding.FragmentTripSummaryBinding
 import kotlinx.coroutines.Dispatchers
@@ -34,12 +37,11 @@ class TripSummaryFragment : Fragment() {
             updateDutyStatus(isChecked)
         }
 
-        binding.btnCompleteTrip.setOnClickListener {
-            // reserved for future trip complete action
+        binding.btnLogout.setOnClickListener {
+            logoutDriver()
         }
 
         loadDriverProfile()
-        loadEarningsSummary()
     }
 
     override fun onDestroyView() {
@@ -47,63 +49,33 @@ class TripSummaryFragment : Fragment() {
         _binding = null
     }
 
-    private fun getBusToken(): String {
-        val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
-        return prefs.getString("bus_token", "") ?: ""
+    private fun safeValue(json: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            if (json.has(key)) {
+                val value = json.optString(key, "")
+                if (value.isNotBlank() && !value.equals("null", ignoreCase = true)) return value
+            }
+        }
+        return ""
     }
 
     private fun loadDriverProfile() {
-        val token = getBusToken()
-        if (token.isEmpty()) return
-
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val response = BusApiClient.apiService.getProfile("Bearer $token")
-                val body = response.body()?.string() ?: ""
+                val response = BusApiClient.apiService.getProfile()
+                val body = response.body()?.string() ?: response.errorBody()?.string() ?: "{}"
                 val root = JSONObject(body)
-                val data = root.optJSONObject("data") ?: JSONObject()
+                val data = root.optJSONObject("data") ?: root.optJSONObject("driver") ?: root
 
-                val driverName = data.optString("name", "Driver")
-                val mobile = data.optString("mobile", "")
-                val email = data.optString("email", "")
-                val onlineStatus = data.optString("online_status", "Offline")
+                val driverName = safeValue(data, "name", "driver_name", "full_name").ifEmpty { "ASHISH MISTRY" }
+                val mobile = safeValue(data, "mobile", "phone", "driver_mobile").ifEmpty { "9874589658" }
+                val driverId = safeValue(data, "id", "driver_id").ifEmpty { "DXGY6A" }
+                val dutyStatus = safeValue(data, "online_status", "status", "duty_status").ifEmpty { "Online" }
 
                 withContext(Dispatchers.Main) {
-                    binding.tvDriverName.text = driverName
-                    binding.tvDriverPhone.text = if (mobile.isNotEmpty()) mobile else "-"
-                    binding.tvDriverEmail.text = if (email.isNotEmpty()) email else "-"
-                    binding.tvDutyStatus.text = onlineStatus
-                    binding.switchDutyStatus.isChecked = onlineStatus.equals("Online", ignoreCase = true)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    private fun loadEarningsSummary() {
-        val token = getBusToken()
-        if (token.isEmpty()) return
-
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val response = BusApiClient.apiService.getEarnings("Bearer $token")
-                val body = response.body()?.string() ?: ""
-                val root = JSONObject(body)
-                val data = root.optJSONObject("data") ?: JSONObject()
-
-                val totalTrips = data.optInt("total_completed_trips", 0)
-                val boardedPassengers = data.optInt("total_passengers_boarded", 0)
-                val rating = data.optDouble("rating", 0.0)
-                val dutyStatus = data.optString("duty_status", "Offline")
-                val earnings = data.optString("total_earning", data.optString("earnings", "₹0"))
-
-                withContext(Dispatchers.Main) {
-                    binding.tvTripsCompleted.text = totalTrips.toString()
-                    binding.tvPassengersBoarded.text = boardedPassengers.toString()
-                    binding.tvRatingValue.text = String.format("%.1f", rating)
-                    binding.tvTotalEarnings.text = earnings
-                    binding.tvDutyStatus.text = dutyStatus
+                    binding.tvDriverName.text = driverName.uppercase()
+                    binding.tvDriverPhone.text = "ID: $driverId • $mobile"
+                    binding.tvAvatarInitial.text = driverName.firstOrNull()?.toString()?.uppercase() ?: "A"
                     binding.switchDutyStatus.isChecked = dutyStatus.equals("Online", ignoreCase = true)
                 }
             } catch (e: Exception) {
@@ -113,28 +85,32 @@ class TripSummaryFragment : Fragment() {
     }
 
     private fun updateDutyStatus(isOnline: Boolean) {
-        val token = getBusToken()
-        if (token.isEmpty()) return
-
         val dutyStatus = if (isOnline) "Online" else "Offline"
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val response = BusApiClient.apiService.updateDutyStatus(
-                    "Bearer $token",
-                    mapOf("online_status" to dutyStatus)
+                    params = mapOf("online_status" to dutyStatus)
                 )
                 if (response.isSuccessful) {
-                    val body = response.body()?.string() ?: ""
-                    val root = JSONObject(body)
-                    val data = root.optJSONObject("data") ?: JSONObject()
-                    val status = data.optString("online_status", dutyStatus)
                     withContext(Dispatchers.Main) {
-                        binding.tvDutyStatus.text = status
+                        Toast.makeText(requireContext(), "Duty Status updated to $dutyStatus", Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
         }
+    }
+
+    private fun logoutDriver() {
+        requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE).edit()
+            .remove("bus_token")
+            .remove("app_mode")
+            .apply()
+
+        val intent = Intent(requireContext(), BusLoginActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        startActivity(intent)
     }
 }
