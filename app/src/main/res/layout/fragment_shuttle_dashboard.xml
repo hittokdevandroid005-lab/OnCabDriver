@@ -25,14 +25,27 @@
                 android:textSize="22sp"
                 android:fontFamily="@font/roboto_bold" />
 
-            <ImageView
-                android:id="@+id/btnRefreshHeader"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
-                android:src="@drawable/home01"
-                app:tint="#FFFFFF" />
+                android:layout_centerVertical="true">
+
+                <ImageView
+                    android:id="@+id/btnRefreshHeader"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/home01"
+                    app:tint="#FFFFFF" />
+
+                <ProgressBar
+                    android:id="@+id/pbHeaderRefresh"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
+            </FrameLayout>
         </RelativeLayout>
 
         <!-- Sub-Tabs Row: Upcoming | Past | Cancelled -->
@@ -60,6 +73,19 @@
                     android:textSize="15sp"
                     android:fontFamily="@font/roboto_bold" />
 
+                <TextView
+                    android:id="@+id/tvCountUpcoming"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="#0F2942"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
+                    android:text="0"
+                    android:textColor="#10B981"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold" />
+
                 <View
                     android:id="@+id/indicatorUpcoming"
                     android:layout_width="40dp"
@@ -80,10 +106,23 @@
                     android:id="@+id/tvTabPast"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Past"
+                    android:text="Completed"
                     android:textColor="#94A3B8"
                     android:textSize="15sp"
                     android:fontFamily="@font/roboto_medium" />
+
+                <TextView
+                    android:id="@+id/tvCountPast"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="#0F2942"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
+                    android:text="0"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold" />
 
                 <View
                     android:id="@+id/indicatorPast"
@@ -109,6 +148,19 @@
                     android:textColor="#94A3B8"
                     android:textSize="15sp"
                     android:fontFamily="@font/roboto_medium" />
+
+                <TextView
+                    android:id="@+id/tvCountCancelled"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="#0F2942"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
+                    android:text="0"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/roboto_bold" />
 
                 <View
                     android:id="@+id/indicatorCancelled"
@@ -150,34 +202,6 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
 
-                <!-- Available Schedules Section -->
-                <TextView
-                    android:id="@+id/tvSchedulesTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp"
-                    android:text="AVAILABLE SCHEDULES"
-                    android:textColor="#94A3B8"
-                    android:textSize="12sp"
-                    android:fontFamily="@font/roboto_bold" />
-
-                <TextView
-                    android:id="@+id/tvNoSchedules"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="#1E293B"
-                    android:padding="16dp"
-                    android:text="No available schedules."
-                    android:textColor="#94A3B8"
-                    android:textSize="14sp"
-                    android:visibility="gone" />
-
-                <LinearLayout
-                    android:id="@+id/layoutSchedules"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
 
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>

@@ -6,8 +6,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.location.Location
-import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.util.TypedValue
@@ -33,19 +33,17 @@ import com.journeyapps.barcodescanner.camera.CameraSettings
 import com.oncab.driver.Network.BusApiClient
 import com.oncab.driver.R
 import com.oncab.driver.databinding.FragmentTripDetailsBinding
+import com.oncab.driver.directionhelpers.FetchURL
+import com.oncab.driver.directionhelpers.TaskLoadedCallback
 import com.oncab.driver.ui.main.BusActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
-class TripDetailsFragment : Fragment(), OnMapReadyCallback {
+class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
 
     private var _binding: FragmentTripDetailsBinding? = null
     private val binding get() = _binding!!
@@ -53,11 +51,13 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
     private var googleMap: GoogleMap? = null
     private var busMarker: Marker? = null
     private var busGeofenceCircle: Circle? = null
-    private var routePolyline: Polyline? = null
+
+    // Current drawn route polyline from Directions API (so straight fallback can be removed when present)
+    private var currentRoutePolyline: Polyline? = null
     private var fusedLocationClient: FusedLocationProviderClient? = null
 
     private var tts: TextToSpeech? = null
-    private var isUsingFrontCamera = false
+    private var ttsManager: com.oncab.driver.TTSManager? = null
     private var tripId: String = ""
     private var assignmentId: String = ""
     private var currentStatus: String = "Scheduled"
@@ -66,6 +66,7 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
     private var stopList = ArrayList<JSONObject>()
     private var currentStopIndex = 0
     private var isScanningActive = false
+    private var isUsingFrontCamera = false
 
     companion object {
         fun newInstance(tripId: String, assignmentId: String = ""): TripDetailsFragment {
@@ -85,6 +86,13 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
         assignmentId = arguments?.getString("assignment_id") ?: ""
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(requireActivity())
         initTts()
+        // init central TTS manager for multilingual messages
+        ttsManager = com.oncab.driver.TTSManager(requireContext())
+        try {
+            val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+            val lang = prefs.getString("tts_lang", "en") ?: "en"
+            ttsManager?.setLanguage(lang)
+        } catch (_: Exception) {}
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -135,6 +143,13 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
             hideEmbeddedScanner()
         }
 
+        binding.btnSwitchEmbeddedCamera.setOnClickListener {
+            isUsingFrontCamera = !isUsingFrontCamera
+            showEmbeddedScanner()
+            val label = if (isUsingFrontCamera) "Front Camera" else "Back Camera"
+            Toast.makeText(requireContext(), "Camera switched to $label", Toast.LENGTH_SHORT).show()
+        }
+
         binding.btnDismissConfirmed.setOnClickListener {
             binding.cardBoardingConfirmedOverlay.visibility = View.GONE
         }
@@ -157,6 +172,11 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
             }
         }
 
+        // Tap current stop title to open stop actions (Arrive / Show Passengers / Complete Stop)
+        binding.tvNavStopName.setOnClickListener {
+            showStopActions()
+        }
+
         binding.btnStartTrip.setOnClickListener {
             if (currentStatus.equals("Active", ignoreCase = true) || currentStatus.equals("Started", ignoreCase = true)) {
                 completeTrip()
@@ -177,16 +197,29 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
     }
 
     private fun initTts() {
+        val prefs = try { requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE) } catch (_: Exception) { null }
+        val langPref = prefs?.getString("tts_lang", "en") ?: "en"
+        val locale = when (langPref.lowercase()) {
+            "hi", "hi-in" -> Locale("hi", "IN")
+            "bn", "bn-in", "bn-bd" -> Locale("bn", "IN")
+            else -> Locale.US
+        }
+
         tts = TextToSpeech(requireContext()) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
+                try { tts?.language = locale } catch (_: Exception) { tts?.language = Locale.US }
             }
         }
     }
 
     private fun speak(text: String) {
         try {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tts_shuttle")
+            // prefer central multilingual TTSManager
+            if (ttsManager != null) {
+                ttsManager?.speak(text)
+            } else {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tts_shuttle")
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -200,17 +233,27 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
-    private fun showEmbeddedScanner() {
-        val screenWidth = resources.displayMetrics.widthPixels
-        val preferredWidth = ((screenWidth * 0.38f).coerceAtMost(260f)).toInt().coerceAtLeast(180)
-        val preferredHeight = ((resources.displayMetrics.heightPixels * 0.24f).coerceAtMost(230f)).toInt().coerceAtLeast(180)
-        val params = binding.cardEmbeddedScannerWindow.layoutParams
-        params.width = preferredWidth
-        params.height = preferredHeight
-        binding.cardEmbeddedScannerWindow.layoutParams = params
+    private fun resolveEmbeddedScannerCameraId(): Int {
+        val manager = requireContext().getSystemService(CameraManager::class.java) ?: return 0
+        val targetFacing = if (isUsingFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
 
+        try {
+            for (cameraId in manager.cameraIdList) {
+                val characteristics = manager.getCameraCharacteristics(cameraId)
+                if (characteristics.get(CameraCharacteristics.LENS_FACING) == targetFacing) {
+                    return cameraId.toIntOrNull() ?: 0
+                }
+            }
+        } catch (_: Exception) {}
+
+        return if (isUsingFrontCamera) 1 else 0
+    }
+
+    private fun showEmbeddedScanner() {
+        binding.btnToggleEmbeddedScanner.visibility = View.INVISIBLE
+        binding.embeddedBarcodeScanner.pause()
         val cameraSettings = CameraSettings()
-        cameraSettings.requestedCameraId = if (isUsingFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+        cameraSettings.requestedCameraId = resolveEmbeddedScannerCameraId()
         binding.embeddedBarcodeScanner.cameraSettings = cameraSettings
 
         binding.cardEmbeddedScannerWindow.visibility = View.VISIBLE
@@ -230,108 +273,8 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
     private fun hideEmbeddedScanner() {
         binding.embeddedBarcodeScanner.pause()
         binding.cardEmbeddedScannerWindow.visibility = View.GONE
+        binding.btnToggleEmbeddedScanner.visibility = View.VISIBLE
         isScanningActive = false
-    }
-
-    private fun buildRoadRouteUrl(stops: List<LatLng>): String? {
-        if (stops.size < 2) return null
-
-        val origin = stops.first()
-        val destination = stops.last()
-        val waypoints = if (stops.size > 2) stops.subList(1, stops.size - 1) else emptyList()
-        val apiKey = getString(R.string.google_maps_key)
-        val builder = StringBuilder("https://maps.googleapis.com/maps/api/directions/json?")
-            .append("origin=").append(Uri.encode("${origin.latitude},${origin.longitude}"))
-            .append("&destination=").append(Uri.encode("${destination.latitude},${destination.longitude}"))
-            .append("&mode=driving")
-            .append("&key=").append(apiKey)
-
-        if (waypoints.isNotEmpty()) {
-            val waypointString = waypoints.joinToString("|") { "${it.latitude},${it.longitude}" }
-            builder.append("&waypoints=").append(Uri.encode(waypointString))
-        }
-
-        return builder.toString()
-    }
-
-    private fun decodePolyline(encoded: String): List<LatLng> {
-        val points = ArrayList<LatLng>()
-        var index = 0
-        val len = encoded.length
-        var lat = 0
-        var lng = 0
-
-        while (index < len) {
-            var shift = 0
-            var result = 0
-            var b: Int
-            do {
-                b = encoded[index++].code - 63
-                result = result or ((b and 0x1f) shl shift)
-                shift += 5
-            } while (b >= 0x20)
-
-            val dlat = if ((result and 1) != 0) (result shr 1).inv() else (result shr 1)
-            lat += dlat
-
-            shift = 0
-            result = 0
-            do {
-                b = encoded[index++].code - 63
-                result = result or ((b and 0x1f) shl shift)
-                shift += 5
-            } while (b >= 0x20)
-
-            val dlng = if ((result and 1) != 0) (result shr 1).inv() else (result shr 1)
-            lng += dlng
-            points.add(LatLng(lat.toDouble() / 1E5, lng.toDouble() / 1E5))
-        }
-
-        return points
-    }
-
-    private fun drawRoadRoute(stops: List<LatLng>) {
-        val map = googleMap ?: return
-        val url = buildRoadRouteUrl(stops) ?: return
-
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            var routePoints = emptyList<LatLng>()
-            try {
-                val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                connection.requestMethod = "GET"
-                val responseCode = connection.responseCode
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    val reader = BufferedReader(InputStreamReader(connection.inputStream))
-                    val content = reader.readText()
-                    reader.close()
-                    val json = JSONObject(content)
-                    val routes = json.optJSONArray("routes") ?: JSONArray()
-                    if (routes.length() > 0) {
-                        val polyline = routes.getJSONObject(0).optJSONObject("overview_polyline")?.optString("points")
-                        if (!polyline.isNullOrEmpty()) {
-                            routePoints = decodePolyline(polyline)
-                        }
-                    }
-                }
-                connection.disconnect()
-            } catch (_: Exception) {
-            }
-
-            withContext(Dispatchers.Main) {
-                if (routePoints.isNotEmpty()) {
-                    routePolyline?.remove()
-                    routePolyline = map.addPolyline(
-                        PolylineOptions()
-                            .addAll(routePoints)
-                            .width(12f)
-                            .color(Color.parseColor("#3B82F6"))
-                            .geodesic(false)
-                    )
-                }
-            }
-        }
     }
 
     private fun handleScannedQrCode(code: String) {
@@ -484,7 +427,6 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
                     e.printStackTrace()
                 }
 
-                // Fetch dynamic routes from POST /api2/bus/routes to get full stop lat/lng coordinates
                 try {
                     val routeRes = BusApiClient.apiService.getBusRoutes()
                     if (routeRes.isSuccessful) {
@@ -659,14 +601,39 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
+    private fun createStopCircleMarkerBitmap(colorHex: String): BitmapDescriptor {
+        return try {
+            val size = dpToPx(22f).toInt()
+            val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+            // Outer Colored Ring
+            paint.color = Color.parseColor(colorHex)
+            paint.style = android.graphics.Paint.Style.FILL
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+
+            // Inner White Center Dot
+            paint.color = Color.WHITE
+            canvas.drawCircle(size / 2f, size / 2f, size / 4f, paint)
+
+            BitmapDescriptorFactory.fromBitmap(bitmap)
+        } catch (_: Exception) {
+            BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN)
+        }
+    }
+
     private fun plotMapRoute() {
         val map = googleMap ?: return
         map.clear()
-        routePolyline = null
 
         if (stopList.isEmpty()) return
 
-        val routePoints = ArrayList<LatLng>()
+        val polylineOptions = PolylineOptions()
+            .width(14f)
+            .color(Color.parseColor("#3B82F6"))
+            .geodesic(true)
+
         val builder = LatLngBounds.Builder()
 
         for (i in 0 until stopList.size) {
@@ -676,28 +643,53 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
             val pos = LatLng(lat, lng)
             val name = stop.optString("stop_name", "Stop ${i + 1}")
 
-            routePoints.add(pos)
+            polylineOptions.add(pos)
             builder.include(pos)
 
-            val markerHue = if (i == 0) BitmapDescriptorFactory.HUE_GREEN else if (i == stopList.size - 1) BitmapDescriptorFactory.HUE_RED else BitmapDescriptorFactory.HUE_AZURE
+            val markerIcon = when (i) {
+                0 -> createStopCircleMarkerBitmap("#F97316")
+                stopList.size - 1 -> createStopCircleMarkerBitmap("#EF4444")
+                else -> createStopCircleMarkerBitmap("#10B981")
+            }
+
             map.addMarker(
                 MarkerOptions()
                     .position(pos)
                     .title("${i + 1}. $name")
-                    .icon(BitmapDescriptorFactory.defaultMarker(markerHue))
+                    .icon(markerIcon)
+                    .anchor(0.5f, 0.5f)
             )
         }
 
-        if (routePoints.size >= 2) {
-            drawRoadRoute(routePoints)
+        // If we have <2 stops or no API key, draw a simple straight polyline between stops.
+        val apiKey = try { getString(R.string.google_maps_key) } catch (_: Exception) { "" }
+        val useDirections = stopList.size >= 2 && apiKey.isNotBlank() && apiKey != "YOUR_KEY"
+
+        if (!useDirections) {
+            // Fallback: draw straight polyline between stops
+            map.addPolyline(polylineOptions)
         } else {
-            routePolyline = map.addPolyline(
-                PolylineOptions()
-                    .addAll(routePoints)
-                    .width(12f)
-                    .color(Color.parseColor("#3B82F6"))
-                    .geodesic(true)
-            )
+            // When requesting Directions API, do NOT draw the naive straight polyline; instead fetch route and draw when callback returns
+            try {
+                val origin = stopList[0]
+                val dest = stopList[stopList.size - 1]
+                val originPos = LatLng(origin.optDouble("latitude", 22.5726), origin.optDouble("longitude", 88.4331))
+                val destPos = LatLng(dest.optDouble("latitude", 22.5726), dest.optDouble("longitude", 88.4331))
+
+                val waypoints = ArrayList<LatLng>()
+                for (k in 1 until stopList.size - 1) {
+                    val s = stopList[k]
+                    waypoints.add(LatLng(s.optDouble("latitude", 22.5726), s.optDouble("longitude", 88.4331)))
+                }
+
+                val url = getDirectionsUrl(originPos, destPos, waypoints, apiKey)
+                val fetchURL = FetchURL(requireContext(), this)
+                fetchURL.execute(url, "driving")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                // If fetching fails, fall back to naive polyline
+                map.addPolyline(polylineOptions)
+            }
         }
 
         try {
@@ -708,6 +700,71 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
             val first = stopList[0]
             val pos = LatLng(first.optDouble("latitude", 22.5726), first.optDouble("longitude", 88.4331))
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(pos, 13f))
+        }
+    }
+
+    private fun getDirectionsUrl(origin: LatLng, dest: LatLng, waypoints: List<LatLng>, apiKey: String): String {
+        val strOrigin = "origin=" + origin.latitude + "," + origin.longitude
+        val strDest = "destination=" + dest.latitude + "," + dest.longitude
+        val mode = "mode=driving"
+
+        var strWaypoints = ""
+        if (waypoints.isNotEmpty()) {
+            val sb = StringBuilder("&waypoints=via:")
+            for (i in waypoints.indices) {
+                val wp = waypoints[i]
+                sb.append(wp.latitude).append(",").append(wp.longitude)
+                if (i < waypoints.size - 1) {
+                    sb.append("|via:")
+                }
+            }
+            strWaypoints = sb.toString()
+        }
+
+        val parameters = "$strOrigin&$strDest$strWaypoints&$mode&key=$apiKey"
+        return "https://maps.googleapis.com/maps/api/directions/json?$parameters"
+    }
+
+
+    override fun onTaskDone(vararg values: Any?) {
+        try {
+            if (!isAdded) return
+            val lineOptions = values.getOrNull(0) as? com.google.android.gms.maps.model.PolylineOptions
+            val distance = values.getOrNull(1) as? String
+            val duration = values.getOrNull(2) as? String
+
+            activity?.runOnUiThread {
+                val map = googleMap ?: return@runOnUiThread
+                // remove previous route polyline if any
+                try { currentRoutePolyline?.remove() } catch (_: Exception) {}
+
+                if (lineOptions != null) {
+                    // ensure style
+                    lineOptions.width(14f)
+                    lineOptions.color(Color.parseColor("#3B82F6"))
+                    lineOptions.geodesic(true)
+                    currentRoutePolyline = map.addPolyline(lineOptions)
+
+                    // Rebuild camera bounds to include route and stops
+                    try {
+                        val boundsBuilder = LatLngBounds.Builder()
+                        val pts = lineOptions.points
+                        for (p in pts) boundsBuilder.include(p)
+                        for (s in stopList) boundsBuilder.include(LatLng(s.optDouble("latitude", 22.5726), s.optDouble("longitude", 88.4331)))
+                        val padding = dpToPx(80f).toInt()
+                        map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), padding))
+                    } catch (_: Exception) { }
+                }
+
+                if (!distance.isNullOrEmpty()) {
+                    try {
+                        binding.tvDistanceSubtitle.text = "$distance • ${duration ?: ""}"
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -745,14 +802,29 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
                 withContext(Dispatchers.Main) {
                     if (response.isSuccessful) {
                         val msg = try { JSONObject(bodyStr).optString("message", "Boarding Confirmed!") } catch (_: Exception) { "Boarding Confirmed!" }
-                        showBoardingConfirmedPopup("Rider PIN Verified", 1)
-                        speak("Boarding confirmed")
-                        binding.etRiderPinInput.text?.clear()
-                        loadTripDetails()
+                    // try to extract passenger name from response data for personalized announcement
+                    val passengerName = try {
+                        JSONObject(bodyStr).optJSONObject("data")?.optString("passenger_name") ?: ""
+                    } catch (_: Exception) { "" }
+                    showBoardingConfirmedPopup("Rider PIN Verified", 1)
+                    if (passengerName.isNotBlank()) {
+                        val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+                        val lang = prefs.getString("tts_lang", "en") ?: "en"
+                        val ann = when (lang.lowercase()) {
+                            "hi" -> "बोर्डिंग कन्फर्म हो गई: $passengerName"
+                            "bn" -> "বোর্ডিং নিশ্চিত: $passengerName"
+                            else -> "Boarding confirmed for $passengerName"
+                        }
+                        speak(ann)
                     } else {
-                        val msg = try { JSONObject(bodyStr).optString("message", "Invalid PIN") } catch (_: Exception) { "Invalid PIN" }
-                        Toast.makeText(requireContext(), "❌ $msg", Toast.LENGTH_LONG).show()
-                        speak(msg)
+                        speak("Boarding confirmed")
+                    }
+                    binding.etRiderPinInput.text?.clear()
+                    loadTripDetails()
+                    } else {
+                    val msg = try { JSONObject(bodyStr).optString("message", "Invalid PIN") } catch (_: Exception) { "Invalid PIN" }
+                    Toast.makeText(requireContext(), "❌ $msg", Toast.LENGTH_LONG).show()
+                    speak(msg)
                     }
                 }
             } catch (e: Exception) {
@@ -809,6 +881,115 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(requireContext(), "Network error completing trip", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun showStopActions() {
+        if (stopList.isEmpty()) return
+        val currentStop = stopList[currentStopIndex]
+        val stopName = currentStop.optString("stop_name", "Stop ${currentStopIndex + 1}")
+
+        val options = arrayOf("Arrive at $stopName", "Show stop passengers", "Complete stop")
+        android.app.AlertDialog.Builder(requireContext())
+            .setTitle("Stop actions")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> arriveAtCurrentStop()
+                    1 -> showStopPassengers()
+                    2 -> completeCurrentStop()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun arriveAtCurrentStop() {
+        if (tripId.isEmpty() || stopList.isEmpty()) return
+        val currentStop = stopList[currentStopIndex]
+        val sId = currentStop.optString("id", "")
+        if (sId.isBlank()) {
+            Toast.makeText(requireContext(), "Stop id not available", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val lat = busMarker?.position?.latitude ?: currentStop.optDouble("latitude", 0.0)
+        val lng = busMarker?.position?.longitude ?: currentStop.optDouble("longitude", 0.0)
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val params = mapOf("latitude" to lat.toString(), "longitude" to lng.toString())
+                val response = BusApiClient.apiService.arriveAtStop(tripId = tripId, stopId = sId, params = params)
+                withContext(Dispatchers.Main) {
+                    if (response.isSuccessful) {
+                                            val stopName = currentStop.optString("stop_name")
+                                            Toast.makeText(requireContext(), "Arrived at stop: $stopName", Toast.LENGTH_SHORT).show()
+                                            // announce arrival
+                                            val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+                                            val lang = prefs.getString("tts_lang", "en") ?: "en"
+                                            val ann = when (lang.lowercase()) {
+                                                "hi" -> "हम ${stopName} पर पहुँच गए हैं।"
+                                                "bn" -> "আমরা ${stopName} পৌঁছেছি।"
+                                                else -> "Arrived at $stopName"
+                                            }
+                                            speak(ann)
+                                            // refresh manifest for this stop
+                                            val fragment = PassengerListFragment.newInstance(tripId, sId)
+                                            (activity as? BusActivity)?.replaceFragment(fragment)
+                                        } else {
+                                            Toast.makeText(requireContext(), "Failed to mark arrival", Toast.LENGTH_SHORT).show()
+                                        }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(requireContext(), "Network error", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun showStopPassengers() {
+        if (stopList.isEmpty()) return
+        val currentStop = stopList[currentStopIndex]
+        val sId = currentStop.optString("id", "")
+        val fragment = PassengerListFragment.newInstance(tripId, sId)
+        (activity as? BusActivity)?.replaceFragment(fragment)
+    }
+
+    private fun completeCurrentStop() {
+        if (tripId.isEmpty() || stopList.isEmpty()) return
+        val currentStop = stopList[currentStopIndex]
+        val sId = currentStop.optString("id", "")
+        if (sId.isBlank()) {
+            Toast.makeText(requireContext(), "Stop id not available", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val lat = busMarker?.position?.latitude ?: currentStop.optDouble("latitude", 0.0)
+        val lng = busMarker?.position?.longitude ?: currentStop.optDouble("longitude", 0.0)
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val params = mapOf("latitude" to lat.toString(), "longitude" to lng.toString())
+                val response = BusApiClient.apiService.completeStop(tripId = tripId, stopId = sId, params = params)
+                withContext(Dispatchers.Main) {
+                    if (response.isSuccessful) {
+                        Toast.makeText(requireContext(), "Stop completed", Toast.LENGTH_SHORT).show()
+                        // advance to next stop in UI
+                        if (stopList.isNotEmpty()) {
+                            currentStopIndex = (currentStopIndex + 1) % stopList.size
+                            updateNavStopUI()
+                        }
+                        // refresh trip details and manifest
+                        loadTripDetails()
+                    } else {
+                        Toast.makeText(requireContext(), "Failed to complete stop", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(requireContext(), "Network error", Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -10,16 +10,20 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-class FetchURL(private val mContext: Context) : AsyncTask<String, Void, String>() {
+class FetchURL(
+    private val mContext: Context,
+    private val callback: TaskLoadedCallback? = null
+) : AsyncTask<String, Void, String>() {
+
     private var directionMode = "driving"
 
     @Deprecated("Deprecated in Java")
     override fun doInBackground(vararg strings: String): String {
-        // For storing data from web service
         var data = ""
-        directionMode = strings[1]
+        if (strings.size > 1) {
+            directionMode = strings[1]
+        }
         try {
-            // Fetching the data from web service
             data = downloadUrl(strings[0])
             Log.d("mylog", "Background task data $data")
         } catch (e: Exception) {
@@ -31,8 +35,7 @@ class FetchURL(private val mContext: Context) : AsyncTask<String, Void, String>(
     @Deprecated("Deprecated in Java")
     override fun onPostExecute(s: String) {
         super.onPostExecute(s)
-        val parserTask = PointsParser(mContext, directionMode)
-        // Invokes the thread for parsing the JSON data
+        val parserTask = PointsParser(mContext, directionMode, callback)
         parserTask.execute(s)
     }
 
@@ -43,11 +46,8 @@ class FetchURL(private val mContext: Context) : AsyncTask<String, Void, String>(
         var urlConnection: HttpURLConnection? = null
         try {
             val url = URL(strUrl)
-            // Creating an http connection to communicate with url
             urlConnection = url.openConnection() as HttpURLConnection
-            // Connecting to url
             urlConnection.connect()
-            // Reading data from url
             iStream = urlConnection.inputStream
             val br = BufferedReader(InputStreamReader(iStream))
             val sb = StringBuilder()

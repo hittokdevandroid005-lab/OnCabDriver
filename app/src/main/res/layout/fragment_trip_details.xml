@@ -9,20 +9,26 @@
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/mapFragment"
         android:name="com.google.android.gms.maps.SupportMapFragment"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- 2. Top Header Banner -->
     <LinearLayout
         android:id="@+id/topHeader"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingTop="12dp"
         android:paddingBottom="12dp"
         android:background="#0F172A"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <RelativeLayout
             android:layout_width="match_parent"
@@ -150,12 +156,14 @@
     <!-- 3. Floating Stop Cards Overlay on Map -->
     <LinearLayout
         android:id="@+id/layoutStopCardsOverlay"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:layout_marginTop="10dp"
-        app:layout_constraintTop_toBottomOf="@id/topHeader">
+        app:layout_constraintTop_toBottomOf="@id/topHeader"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <!-- Current Stop Card -->
         <com.google.android.material.card.MaterialCardView
@@ -265,7 +273,7 @@
             android:id="@+id/btnRecenterLocation"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:src="@drawable/navigation"
+            android:src="@drawable/baseline_my_location_24"
             app:fabSize="mini"
             android:layout_gravity="center"
             app:backgroundTint="#1E293B"
@@ -278,6 +286,7 @@
             android:layout_marginTop="10dp"
             android:src="@drawable/camera"
             app:fabSize="normal"
+            app:maxImageSize="28dp"
             app:backgroundTint="#EF4444"
             app:tint="#FFFFFF" />
     </LinearLayout>
@@ -285,8 +294,8 @@
     <!-- 5. Embedded Floating Camera Scanner Window (Over Map as seen in Image 2!) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardEmbeddedScannerWindow"
-        android:layout_width="230dp"
-        android:layout_height="230dp"
+        android:layout_width="260dp"
+        android:layout_height="240dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         app:cardCornerRadius="16dp"
@@ -315,6 +324,17 @@
                 android:layout_alignParentTop="true"
                 android:layout_margin="8dp"
                 android:src="@drawable/close"
+                app:tint="#FFFFFF" />
+
+            <ImageView
+                android:id="@+id/btnSwitchEmbeddedCamera"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_alignParentTop="true"
+                android:layout_toStartOf="@id/btnCloseEmbeddedScanner"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="8dp"
+                android:src="@drawable/camera"
                 app:tint="#FFFFFF" />
         </RelativeLayout>
     </com.google.android.material.card.MaterialCardView>

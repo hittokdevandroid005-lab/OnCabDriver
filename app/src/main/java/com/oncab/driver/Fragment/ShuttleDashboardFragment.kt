@@ -40,10 +40,37 @@ class ShuttleDashboardFragment : Fragment() {
         return binding.root
     }
 
+    private var selectedTab: String = "upcoming"
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
         binding.swipeRefresh.setOnRefreshListener {
+            loadDashboardData()
+        }
+
+        // Header refresh click (small refresh image)
+        binding.btnRefreshHeader.setOnClickListener {
+            try { binding.pbHeaderRefresh.visibility = View.VISIBLE } catch (_: Exception) {}
+            loadDashboardData()
+        }
+
+        // Tab click handlers
+        binding.tabUpcoming.setOnClickListener {
+            selectedTab = "upcoming"
+            updateTabUI()
+            loadDashboardData()
+        }
+
+        binding.tabPast.setOnClickListener {
+            selectedTab = "past"
+            updateTabUI()
+            loadDashboardData()
+        }
+
+        binding.tabCancelled.setOnClickListener {
+            selectedTab = "cancelled"
+            updateTabUI()
             loadDashboardData()
         }
 
@@ -71,8 +98,6 @@ class ShuttleDashboardFragment : Fragment() {
             binding.swipeRefresh.isRefreshing = false
             binding.tvNoAssignedTrips.visibility = View.VISIBLE
             binding.tvNoAssignedTrips.text = "Please log in to view shuttle assignments."
-            binding.tvNoSchedules.visibility = View.VISIBLE
-            binding.tvNoSchedules.text = "Please log in to view available schedules."
             return
         }
 
@@ -81,8 +106,6 @@ class ShuttleDashboardFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             var assignedTrips = JSONArray()
             var myAssignments = JSONArray()
-            var availableSchedules = JSONArray()
-            var scheduleErrorMessage = ""
 
             // 1. Assigned Trips
             try {
@@ -102,31 +125,31 @@ class ShuttleDashboardFragment : Fragment() {
                 e.printStackTrace()
             }
 
-            // 3. Available Schedules
-            try {
-                val availableSchedulesRes = BusApiClient.apiService.getAvailableSchedules(
-                    params = mapOf("assignment_date" to dateToday())
-                )
-                if (availableSchedulesRes.isSuccessful) {
-                    availableSchedules = parseArrayResponse(availableSchedulesRes)
-                } else {
-                    val errBody = availableSchedulesRes.errorBody()?.string() ?: ""
-                    scheduleErrorMessage = try {
-                        JSONObject(errBody).optString("message", "No available schedules.")
-                    } catch (_: Exception) {
-                        "No available schedules."
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
             val combinedTrips = mergeTripData(assignedTrips, myAssignments)
 
             withContext(Dispatchers.Main) {
                 binding.swipeRefresh.isRefreshing = false
-                renderAssignedTrips(combinedTrips)
-                renderAvailableSchedules(availableSchedules, scheduleErrorMessage)
+                try { binding.pbHeaderRefresh.visibility = View.GONE } catch (_: Exception) {}
+
+                // compute filtered lists
+                val upcoming = filterTripsByTab(combinedTrips, "upcoming")
+                val past = filterTripsByTab(combinedTrips, "past")
+                val cancelled = filterTripsByTab(combinedTrips, "cancelled")
+
+                // update count pills
+                try {
+                    binding.tvCountUpcoming.text = upcoming.length().toString()
+                    binding.tvCountPast.text = past.length().toString()
+                    binding.tvCountCancelled.text = cancelled.length().toString()
+                } catch (_: Exception) { }
+
+                // render based on selectedTab
+                when (selectedTab) {
+                    "past" -> renderAssignedTrips(past)
+                    "cancelled" -> renderAssignedTrips(cancelled)
+                    else -> renderAssignedTrips(upcoming)
+                }
+
             }
         }
     }
@@ -185,22 +208,56 @@ class ShuttleDashboardFragment : Fragment() {
             val item = trips.optJSONObject(i) ?: continue
             binding.layoutAssignedTrips.addView(createTripCard(item))
         }
+        updateTabUI()
     }
 
-    private fun renderAvailableSchedules(schedules: JSONArray, errorMessage: String = "") {
-        binding.layoutSchedules.removeAllViews()
-        if (schedules.length() == 0) {
-            binding.tvNoSchedules.visibility = View.VISIBLE
-            if (errorMessage.isNotBlank()) {
-                binding.tvNoSchedules.text = errorMessage
+    private fun filterTripsByTab(all: JSONArray, tab: String): JSONArray {
+        val res = JSONArray()
+        for (i in 0 until all.length()) {
+            val it = all.optJSONObject(i) ?: continue
+            val status = it.optString("status", "").lowercase()
+            when (tab) {
+                "past" -> if (status.contains("completed")) res.put(it)
+                "cancelled" -> if (status.contains("cancel")) res.put(it)
+                else -> if (!status.contains("completed") && !status.contains("cancel")) res.put(it)
             }
-            return
         }
+        return res
+    }
 
-        binding.tvNoSchedules.visibility = View.GONE
-        for (i in 0 until schedules.length()) {
-            val item = schedules.optJSONObject(i) ?: continue
-            binding.layoutSchedules.addView(createScheduleCard(item))
+    private fun updateTabUI() {
+        // set tab colors/indicators based on selectedTab
+        when (selectedTab) {
+            "past" -> {
+                binding.tvTabUpcoming.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorUpcoming.setBackgroundColor(Color.TRANSPARENT)
+
+                binding.tvTabPast.setTextColor(Color.parseColor("#EF4444"))
+                binding.indicatorPast.setBackgroundColor(Color.parseColor("#EF4444"))
+
+                binding.tvTabCancelled.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorCancelled.setBackgroundColor(Color.TRANSPARENT)
+            }
+            "cancelled" -> {
+                binding.tvTabUpcoming.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorUpcoming.setBackgroundColor(Color.TRANSPARENT)
+
+                binding.tvTabPast.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorPast.setBackgroundColor(Color.TRANSPARENT)
+
+                binding.tvTabCancelled.setTextColor(Color.parseColor("#EF4444"))
+                binding.indicatorCancelled.setBackgroundColor(Color.parseColor("#EF4444"))
+            }
+            else -> {
+                binding.tvTabUpcoming.setTextColor(Color.parseColor("#EF4444"))
+                binding.indicatorUpcoming.setBackgroundColor(Color.parseColor("#EF4444"))
+
+                binding.tvTabPast.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorPast.setBackgroundColor(Color.TRANSPARENT)
+
+                binding.tvTabCancelled.setTextColor(Color.parseColor("#94A3B8"))
+                binding.indicatorCancelled.setBackgroundColor(Color.TRANSPARENT)
+            }
         }
     }
 
@@ -340,71 +397,6 @@ class ShuttleDashboardFragment : Fragment() {
         }
     }
 
-    private fun createScheduleCard(item: JSONObject): MaterialCardView {
-        val scheduleId = item.optString("id", item.optString("schedule_id", ""))
-        val scheduleCode = item.optString("schedule_code", "Schedule #$scheduleId")
-        val routeName = extractRouteName(item)
-        val departureTime = item.optString("departure_time", "08:00 AM")
-        val busType = item.optJSONObject("bus_type")?.optString("name", "AC Shuttle") ?: "AC Shuttle"
-        val capacity = item.optInt("seat_capacity", 40)
-
-        return MaterialCardView(requireContext()).apply {
-            radius = dpToPx(18f)
-            cardElevation = dpToPx(2f)
-            setCardBackgroundColor(Color.WHITE)
-            strokeColor = Color.parseColor("#E2E8F0")
-            strokeWidth = 1
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpToPx(12f).toInt() }
-
-            val layout = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(18f).toInt(), dpToPx(18f).toInt(), dpToPx(18f).toInt(), dpToPx(18f).toInt())
-
-                addView(TextView(context).apply {
-                    text = routeName
-                    setTextColor(Color.parseColor("#0F172A"))
-                    textSize = 15f
-                    typeface = Typeface.DEFAULT_BOLD
-                })
-
-                addView(TextView(context).apply {
-                    text = "$scheduleCode • $busType ($capacity seats)"
-                    setTextColor(Color.parseColor("#64748B"))
-                    textSize = 12f
-                    setPadding(0, dpToPx(4f).toInt(), 0, 0)
-                })
-
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dpToPx(12f).toInt(), 0, 0)
-
-                    addView(TextView(context).apply {
-                        text = "Departure: $departureTime"
-                        setTextColor(Color.parseColor("#334155"))
-                        textSize = 13f
-                        typeface = Typeface.DEFAULT_BOLD
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    })
-
-                    addView(Button(context).apply {
-                        text = "ACCEPT"
-                        setTextColor(Color.WHITE)
-                        setBackgroundColor(Color.parseColor("#10B981"))
-                        isAllCaps = true
-                        typeface = Typeface.DEFAULT_BOLD
-                        setOnClickListener { acceptSchedule(scheduleId) }
-                    })
-                })
-            }
-
-            addView(layout)
-        }
-    }
-
     private fun createMetricBox(label: String, value: String, weight: Float): LinearLayout {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -423,27 +415,6 @@ class ShuttleDashboardFragment : Fragment() {
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dpToPx(2f).toInt(), 0, 0)
             })
-        }
-    }
-
-    private fun acceptSchedule(scheduleId: String) {
-        if (scheduleId.isEmpty()) return
-
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val response = BusApiClient.apiService.acceptAssignment(
-                    params = mapOf("schedule_id" to scheduleId, "assignment_date" to dateToday())
-                )
-                val msg = parseResponseMessage(response)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
-                    loadDashboardData()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), "Failed to accept schedule", Toast.LENGTH_SHORT).show()
-                }
-            }
         }
     }
 

@@ -106,6 +106,54 @@ interface BusApiService {
         @Header("Authorization") token: String? = null
     ): Response<ResponseBody>
 
+    // Driver home dashboard
+    @GET("api2/bus-driver/home")
+    suspend fun getDriverHome(
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    // Current active stop for a trip
+    @GET("api2/bus-driver/trips/{tripId}/current-stop")
+    suspend fun getCurrentStop(
+        @Path("tripId") tripId: String,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    // Arrive at a specific stop with GPS
+    @POST("api2/bus-driver/trips/{tripId}/stops/{stopId}/arrive")
+    suspend fun arriveAtStop(
+        @Path("tripId") tripId: String,
+        @Path("stopId") stopId: String,
+        @Body params: Map<String, String>, // latitude, longitude
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    // Get passengers for a specific stop
+    @GET("api2/bus-driver/trips/{tripId}/stops/{stopId}/passengers")
+    suspend fun getStopPassengers(
+        @Path("tripId") tripId: String,
+        @Path("stopId") stopId: String,
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    // Complete boarding at a stop
+    @POST("api2/bus-driver/trips/{tripId}/stops/{stopId}/complete")
+    suspend fun completeStop(
+        @Path("tripId") tripId: String,
+        @Path("stopId") stopId: String,
+        @Body params: Map<String, String>, // optional lat/long
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
+    // Mark a passenger as no-show at a stop
+    @POST("api2/bus-driver/trips/{tripId}/stops/{stopId}/mark-no-show")
+    suspend fun markNoShow(
+        @Path("tripId") tripId: String,
+        @Path("stopId") stopId: String,
+        @Body params: Map<String, String>, // booking_id, reason
+        @Header("Authorization") token: String? = null
+    ): Response<ResponseBody>
+
     @POST("api2/bus-driver/scan-boarding-pass")
     suspend fun scanBoardingPass(
         @Body params: Map<String, String>,

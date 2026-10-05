@@ -1,0 +1,40 @@
+﻿private fun loadShuttleData() {
+        val token = getBusToken()
+        if (token.isEmpty()) {
+            binding.swipeRefreshHome.isRefreshing = false
+            binding.pbRefreshAssignments.visibility = View.GONE
+            binding.assignmentContainer.removeAllViews()
+            binding.tvAssignmentsEmpty.visibility = View.VISIBLE
+            binding.tvAssignmentsEmpty.text = "Please log in to view shuttle assignments."
+            return
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            var tripItems = JSONArray()
+            var assignmentItems = JSONArray()\r\n            tripItems = parseArrayResponse(tripResponse)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }\r\n            assignmentItems = parseArrayResponse(assignmentResponse)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }\r\n            val combinedTrips = mergeTripsAndAssignments(tripItems, assignmentItems)
+
+            // filter upcoming: exclude completed/cancelled
+            val upcoming = JSONArray()
+            for (i in 0 until combinedTrips.length()) {
+                val it = combinedTrips.optJSONObject(i) ?: continue
+                val st = it.optString("status", "").lowercase()
+                if (st.contains("completed") || st.contains("cancel")) continue
+                upcoming.put(it)
+            }
+
+            withContext(Dispatchers.Main) {
+                binding.swipeRefreshHome.isRefreshing = false
+                binding.pbRefreshAssignments.visibility = View.GONE
+                binding.tvUpcomingCountPill.text = upcoming.length().toString()
+                renderAssignments(upcoming)
+            }
+        }
+    }
+
+    

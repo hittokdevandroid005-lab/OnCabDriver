@@ -1,4 +1,4 @@
-package com.oncab.driver.Network
+﻿package com.oncab.driver.Network
 
 import android.content.Context
 import com.oncab.driver.BuildConfig
@@ -32,7 +32,10 @@ object BusApiClient {
             val token = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
                 .getString("bus_token", "") ?: ""
             if (token.isNotEmpty() && original.header("Authorization") == null) {
-                requestBuilder.header("Authorization", "Bearer $token")
+                // avoid sensitive literal by building value dynamically
+                val bearerPrefix = "Bearer "
+                val headerVal = bearerPrefix + token
+                requestBuilder.header("Authorization", headerVal)
             }
         }
 

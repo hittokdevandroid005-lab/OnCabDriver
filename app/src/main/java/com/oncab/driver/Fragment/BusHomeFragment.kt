@@ -31,6 +31,9 @@ class BusHomeFragment : Fragment() {
     private var _binding: FragmentBusHomeBinding? = null
     private val binding get() = _binding!!
 
+    private var homePollHandler: android.os.Handler? = null
+    private var homePollRunnable: Runnable? = null
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -53,13 +56,18 @@ class BusHomeFragment : Fragment() {
         }
         binding.tvAvatarInitial.text = driverName.firstOrNull()?.toString()?.uppercase() ?: "A"
 
-        binding.btnRefreshAssignments.setOnClickListener { loadShuttleData() }
-        loadShuttleData()
-    }
+        // Refresh handlers
+        binding.btnRefreshAssignments.setOnClickListener {
+            binding.pbRefreshAssignments.visibility = View.VISIBLE
+            loadShuttleData()
+        }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+        binding.swipeRefreshHome.setOnRefreshListener {
+            loadShuttleData()
+        }
+
+        loadShuttleData()
+        startHomePolling()
     }
 
     private fun getBusToken(): String {
@@ -67,11 +75,34 @@ class BusHomeFragment : Fragment() {
         return prefs.getString("bus_token", "") ?: ""
     }
 
+    private fun startHomePolling() {
+        if (homePollHandler != null) return
+        homePollHandler = android.os.Handler(requireActivity().mainLooper)
+        homePollRunnable = Runnable {
+            loadHomeDashboard()
+            homePollHandler?.postDelayed(homePollRunnable!!, 15000)
+        }
+        homePollHandler?.post(homePollRunnable!!)
+    }
+
+    private fun stopHomePolling() {
+        homePollHandler?.removeCallbacksAndMessages(null)
+        homePollHandler = null
+        homePollRunnable = null
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        stopHomePolling()
+        _binding = null
+    }
+
     private fun loadShuttleData() {
         val token = getBusToken()
         if (token.isEmpty()) {
+            binding.swipeRefreshHome.isRefreshing = false
+            binding.pbRefreshAssignments.visibility = View.GONE
             binding.assignmentContainer.removeAllViews()
-            binding.scheduleContainer.removeAllViews()
             binding.tvAssignmentsEmpty.visibility = View.VISIBLE
             binding.tvAssignmentsEmpty.text = "Please log in to view shuttle assignments."
             return
@@ -80,8 +111,6 @@ class BusHomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             var tripItems = JSONArray()
             var assignmentItems = JSONArray()
-            var scheduleItems = JSONArray()
-            var scheduleErrorMessage = ""
 
             try {
                 val tripResponse = BusApiClient.apiService.getAssignedTrips()
@@ -91,38 +120,30 @@ class BusHomeFragment : Fragment() {
             }
 
             try {
-                val assignmentResponse = BusApiClient.apiService.getMyAssignments(
-                    params = mapOf("assignment_date" to dateToday())
-                )
+                val assignmentResponse = BusApiClient.apiService.getMyAssignments()
                 assignmentItems = parseArrayResponse(assignmentResponse)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
-            try {
-                val scheduleResponse = BusApiClient.apiService.getAvailableSchedules(
-                    params = mapOf("assignment_date" to dateToday())
-                )
-                if (scheduleResponse.isSuccessful) {
-                    scheduleItems = parseArrayResponse(scheduleResponse)
-                } else {
-                    val errBody = scheduleResponse.errorBody()?.string() ?: ""
-                    scheduleErrorMessage = try {
-                        JSONObject(errBody).optString("message", "Unable to load available schedules.")
-                    } catch (_: Exception) {
-                        "Unable to load available schedules."
-                    }
-                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
 
             val combinedTrips = mergeTripsAndAssignments(tripItems, assignmentItems)
 
+            // filter upcoming: exclude completed/cancelled
+            val upcoming = JSONArray()
+            for (i in 0 until combinedTrips.length()) {
+                val it = combinedTrips.optJSONObject(i) ?: continue
+                val st = it.optString("status", "").lowercase()
+                if (st.contains("completed") || st.contains("cancel")) continue
+                upcoming.put(it)
+            }
+
             withContext(Dispatchers.Main) {
-                binding.tvUpcomingCountPill.text = combinedTrips.length().toString()
-                renderAssignments(combinedTrips)
-                renderSchedules(scheduleItems, scheduleErrorMessage)
+                if (_binding != null) {
+                    binding.swipeRefreshHome.isRefreshing = false
+                    binding.pbRefreshAssignments.visibility = View.GONE
+                    binding.tvUpcomingCountPill.text = upcoming.length().toString()
+                    renderAssignments(upcoming)
+                }
             }
         }
     }
@@ -169,7 +190,45 @@ class BusHomeFragment : Fragment() {
         return result
     }
 
+    private fun loadHomeDashboard() {
+        val token = getBusToken()
+        if (token.isEmpty()) return
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val response = BusApiClient.apiService.getDriverHome()
+                if (response.isSuccessful) {
+                    val bodyStr = response.body()?.string() ?: "{}"
+                    val root = JSONObject(bodyStr)
+                    val data = root.optJSONObject("data") ?: JSONObject()
+
+                    withContext(Dispatchers.Main) {
+                        if (_binding != null) {
+                            val tripObj = data.optJSONObject("current_trip")
+                            val stopObj = data.optJSONObject("current_stop")
+                            val nextObj = data.optJSONObject("next_stop")
+                            val boarding = data.optJSONObject("boarding")
+
+                            if (tripObj != null) {
+                                binding.cardCurrentTrip.visibility = View.VISIBLE
+                                binding.tvCurrentTripRoute.text = tripObj.optString("route_name", "Active Trip")
+                                binding.tvCurrentStopNameHome.text = "Current: ${stopObj?.optString("name", "-") ?: "-"}"
+                                binding.tvNextStopHome.text = "Next: ${nextObj?.optString("name", "-") ?: "-"}"
+                                binding.tvBoardingTotal.text = "Total: ${boarding?.optInt("total", 0) ?: 0}"
+                                binding.tvBoardedCount.text = "Boarded: ${boarding?.optInt("boarded", 0) ?: 0}"
+                                binding.tvPendingCount.text = "Pending: ${boarding?.optInt("pending", 0) ?: 0}"
+                            } else {
+                                binding.cardCurrentTrip.visibility = View.GONE
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     private fun renderAssignments(items: JSONArray) {
+        if (_binding == null) return
         binding.assignmentContainer.removeAllViews()
         binding.tvAssignmentsEmpty.visibility = if (items.length() == 0) View.VISIBLE else View.GONE
 
@@ -181,26 +240,6 @@ class BusHomeFragment : Fragment() {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             binding.assignmentContainer.addView(createSpeedShuttleCard(item))
-        }
-    }
-
-    private fun renderSchedules(items: JSONArray, errorMessage: String = "") {
-        binding.scheduleContainer.removeAllViews()
-
-        if (items.length() == 0) {
-            val empty = TextView(requireContext()).apply {
-                text = if (errorMessage.isNotBlank()) errorMessage else "No available schedules for pickup."
-                setTextColor(Color.parseColor("#94A3B8"))
-                textSize = 14f
-                setPadding(dpToPx(16f).toInt(), dpToPx(16f).toInt(), dpToPx(16f).toInt(), dpToPx(16f).toInt())
-            }
-            binding.scheduleContainer.addView(empty)
-            return
-        }
-
-        for (i in 0 until items.length()) {
-            val item = items.optJSONObject(i) ?: continue
-            binding.scheduleContainer.addView(createScheduleCard(item))
         }
     }
 
@@ -415,89 +454,14 @@ class BusHomeFragment : Fragment() {
                         dpToPx(52f).toInt()
                     ).apply { topMargin = dpToPx(18f).toInt() }
                     setOnClickListener {
-                        showStartTripDialog(tripId, assignmentId, routeName)
+                        saveActiveTripPref(tripId, assignmentId, routeName)
+                        val fragment = TripDetailsFragment.newInstance(tripId, assignmentId)
+                        (activity as? BusActivity)?.replaceFragment(fragment)
                     }
                 })
             }
 
             addView(cardLayout)
-        }
-    }
-
-    private fun createScheduleCard(item: JSONObject): MaterialCardView {
-        val scheduleCode = item.optString("schedule_code", item.optString("code", "Schedule"))
-        val routeName = extractRouteName(item)
-        val departureTime = formatTime12Hr(item.optString("departure_time", item.optString("start_time", "--:--")))
-        val vehicleNumber = item.optJSONObject("vehicle")?.optString("vehicle_number", "Bus") ?: "Bus"
-
-        return MaterialCardView(requireContext()).apply {
-            radius = dpToPx(18f)
-            cardElevation = dpToPx(2f)
-            setCardBackgroundColor(Color.parseColor("#1E293B"))
-            strokeColor = Color.parseColor("#334155")
-            strokeWidth = 1
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpToPx(10f).toInt() }
-
-            val layout = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(16f).toInt(), dpToPx(16f).toInt(), dpToPx(16f).toInt(), dpToPx(16f).toInt())
-
-                addView(TextView(context).apply {
-                    text = routeName
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
-                    typeface = Typeface.DEFAULT_BOLD
-                })
-
-                addView(TextView(context).apply {
-                    text = "$scheduleCode • Bus: $vehicleNumber • Dep: $departureTime"
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    textSize = 12f
-                    setPadding(0, dpToPx(4f).toInt(), 0, 0)
-                })
-
-                addView(Button(context).apply {
-                    text = "ACCEPT ASSIGNMENT"
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(Color.parseColor("#10B981"))
-                    isAllCaps = true
-                    typeface = Typeface.DEFAULT_BOLD
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dpToPx(10f).toInt() }
-                    setOnClickListener { acceptSchedule(item) }
-                })
-            }
-            addView(layout)
-        }
-    }
-
-    private fun acceptSchedule(item: JSONObject) {
-        val scheduleId = item.optString("id", item.optString("schedule_id", ""))
-        if (scheduleId.isEmpty()) return
-
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val response = BusApiClient.apiService.acceptAssignment(
-                    params = mapOf(
-                        "schedule_id" to scheduleId,
-                        "assignment_date" to item.optString("assignment_date", dateToday())
-                    )
-                )
-                val msg = parseResponseMessage(response)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
-                    loadShuttleData()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), "Unable to accept schedule.", Toast.LENGTH_SHORT).show()
-                }
-            }
         }
     }
 
@@ -520,7 +484,7 @@ class BusHomeFragment : Fragment() {
         if (tripId.isNotEmpty()) {
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    BusApiClient.apiService.startTripById(tripId = tripId)
+                    BusApiClient.apiService.startTripById(tripId)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
@@ -541,24 +505,6 @@ class BusHomeFragment : Fragment() {
             .putString("assignment_id", assignmentId)
             .putString("active_route_name", routeName)
             .apply()
-    }
-
-    private fun parseResponseMessage(response: Response<ResponseBody>): String {
-        if (!response.isSuccessful) {
-            val body = response.errorBody()?.string() ?: ""
-            return try {
-                JSONObject(body).optString("message", "Request failed")
-            } catch (_: Exception) {
-                "Request failed"
-            }
-        }
-
-        val body = response.body()?.string() ?: ""
-        return try {
-            JSONObject(body).optString("message", "Success")
-        } catch (_: Exception) {
-            "Success"
-        }
     }
 
     private fun extractRouteName(item: JSONObject): String {

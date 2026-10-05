@@ -325,7 +325,23 @@ class LocationService : Service() {
                     if (activeTripId.isNotEmpty()) {
                         locParams["trip_id"] = activeTripId
                     }
-                    com.oncab.driver.Network.BusApiClient.apiService.updateLocation(params = locParams)
+                    // Debug: log outgoing payload
+                    Log.d("SHUTTLE_LOCATION", "Sending shuttle location payload: $locParams")
+                    val shuttleResp = com.oncab.driver.Network.BusApiClient.apiService.updateLocation(params = locParams)
+                    if (shuttleResp.isSuccessful) {
+                        val respStr = shuttleResp.body()?.string() ?: ""
+                        Log.d("SHUTTLE_LOCATION", "UpdateLocation success: $respStr")
+                    } else {
+                        val code = shuttleResp.code()
+                        val err = shuttleResp.errorBody()?.string()
+                        Log.e("SHUTTLE_LOCATION", "UpdateLocation failed: $code - $err")
+                        if (code == 429) {
+                            val retryAfter = shuttleResp.headers()["retry-after"]?.toLongOrNull() ?: 30L
+                            val until = System.currentTimeMillis() + retryAfter * 1000L
+                            sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
+                            Log.w("DRIVER_LOCATION_RATE", "Received 429 from shuttle update. retry-after=$retryAfter seconds. Pausing until $until")
+                        }
+                    }
                 } catch (e: Exception) {
                     Log.e("SHUTTLE_LOCATION", "Shuttle location update failed: ${e.message}")
                 }

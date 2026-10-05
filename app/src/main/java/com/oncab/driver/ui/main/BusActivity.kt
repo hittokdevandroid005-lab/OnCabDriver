@@ -38,6 +38,18 @@ class BusActivity : AppCompatActivity() {
             }
             true
         }
+
+        // inflate menu into toolbar
+        binding.toolbar.inflateMenu(R.menu.bus_menu)
+        binding.toolbar.setOnMenuItemClickListener { menuItem ->
+            when (menuItem.itemId) {
+                R.id.action_settings -> {
+                    replaceFragment(com.oncab.driver.Fragment.SettingsFragment())
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     fun replaceFragment(fragment: Fragment) {
