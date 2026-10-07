@@ -55,6 +55,9 @@
         android:maxLength="4"
         android:textColor="#111827"
         android:textSize="26sp"
+        android:saveEnabled="false"
+        android:importantForAutofill="no"
+        android:autofillHints=""
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/mobileNumber" />

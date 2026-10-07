@@ -33,6 +33,8 @@ class TripSummaryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        binding.tvAppVersion.text = "Version ${com.oncab.driver.BuildConfig.VERSION_NAME} (Build ${com.oncab.driver.BuildConfig.VERSION_CODE})"
+
         binding.switchDutyStatus.setOnCheckedChangeListener { _, isChecked ->
             updateDutyStatus(isChecked)
         }
@@ -103,10 +105,21 @@ class TripSummaryFragment : Fragment() {
     }
 
     private fun logoutDriver() {
+        val sessionManager = com.oncab.driver.Classes.SessionManager(requireContext())
+        val prefsManager = com.oncab.driver.Classes.PrefsManager(requireContext())
+
+        sessionManager.clearSession()
+        prefsManager.clearLoginState()
+
         requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE).edit()
             .remove("bus_token")
+            .remove("bus_driver_id")
+            .remove("bus_driver_name")
             .remove("app_mode")
-            .apply()
+            .remove("isLogin")
+            .remove("driver_id")
+            .remove("driver_name")
+            .commit()
 
         val intent = Intent(requireContext(), BusLoginActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

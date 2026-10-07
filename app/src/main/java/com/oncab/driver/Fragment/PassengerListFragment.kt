@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
 import com.oncab.driver.Network.BusApiClient
+import com.oncab.driver.R
 import com.oncab.driver.databinding.FragmentPassengerListBinding
 import com.oncab.driver.ui.main.BusActivity
 import com.oncab.driver.TTSManager
@@ -290,7 +291,14 @@ class PassengerListFragment : Fragment() {
             item.optString("booking_reference", "Passenger")
         }
 
-        val mobile = item.optString("passenger_mobile_masked", item.optString("passenger_mobile", "---"))
+        // mobile: prefer masked for display, but keep unmasked for call action
+        val mobileMasked = item.optString("passenger_mobile_masked", "")
+        val mobileRaw = item.optString("passenger_mobile", "").ifEmpty {
+            item.optString("mobile", "").ifEmpty {
+                item.optString("contact_number", "")
+            }
+        }
+        val mobile = if (mobileMasked.isNotBlank()) mobileMasked else if (mobileRaw.isNotBlank()) mobileRaw else "---"
 
         // seat_numbers may be either a JSON array or a JSON-encoded string like '["1A","1B"]'
         val rawSeats = when {
@@ -318,8 +326,9 @@ class PassengerListFragment : Fragment() {
         val boardingStatus = item.optString("boarding_status", "not_boarded")
         val isBoarded = boardingStatus.equals("boarded", ignoreCase = true)
 
-        val passCode = item.optString("boarding_pass_code", item.optString("booking_reference", ""))
-        val pin = item.optString("boarding_pin", "")
+        // support multiple possible keys from backend for pass code and pin
+        val passCode = item.optString("boarding_pass_code", item.optString("pass_code", item.optString("boarding_pass", item.optString("booking_reference", ""))))
+        val pin = item.optString("boarding_pin", item.optString("pin", item.optString("otp", "")))
         val bookingRef = item.optString("booking_reference", "")
         val originStop = item.optString("origin_stop", "")
         val destinationStop = item.optString("destination_stop", "")
@@ -376,11 +385,45 @@ class PassengerListFragment : Fragment() {
                     })
                 })
 
-                addView(TextView(context).apply {
-                    text = "Seat: $seats • Mobile: $mobile"
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    textSize = 13f
+                // Seat and mobile row with dynamic call icon
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     setPadding(0, dpToPx(6f).toInt(), 0, 0)
+
+                    addView(TextView(context).apply {
+                        text = "Seat: $seats"
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        textSize = 13f
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+
+                    addView(TextView(context).apply {
+                        text = mobile
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        textSize = 13f
+                        setPadding(dpToPx(8f).toInt(), 0, 0, 0)
+                    })
+
+                    // call icon: visible only when raw mobile number available
+                    if (mobileRaw.isNotBlank()) {
+                        val iv = android.widget.ImageView(context).apply {
+                            setImageResource(R.drawable.call)
+                            val s = dpToPx(28f).toInt()
+                            layoutParams = LinearLayout.LayoutParams(s, s).apply {
+                                leftMargin = dpToPx(8f).toInt()
+                            }
+                            setOnClickListener {
+                                try {
+                                    val uri = android.net.Uri.parse("tel:$mobileRaw")
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL, uri)
+                                    context.startActivity(intent)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Cannot start call", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        addView(iv)
+                    }
                 })
 
                 // show route stops if available

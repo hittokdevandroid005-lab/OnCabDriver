@@ -238,6 +238,7 @@
                     android:maxLength="15"
                     android:maxLines="1"
                     android:gravity="center"
+                    android:inputType="textCapCharacters"
                     android:fontFamily="@font/roboto_medium"
                     android:textColor="@color/mainTextColor"
                     android:textColorHint="@color/secondaryTextColor"

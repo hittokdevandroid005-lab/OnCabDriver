@@ -1,10 +1,14 @@
 ﻿package com.oncab.driver.Fragment
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
+import androidx.core.content.ContextCompat
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -68,6 +72,256 @@ class BusHomeFragment : Fragment() {
 
         loadShuttleData()
         startHomePolling()
+        setupDiagnosticsPills()
+        ensureShuttleLocationService()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        setupDiagnosticsPills()
+        ensureShuttleLocationService()
+    }
+
+    private fun hasForegroundLocationPermission(): Boolean {
+        val hasLocationPermission = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return hasLocationPermission &&
+                ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+
+        return hasLocationPermission
+    }
+
+    private fun ensureShuttleLocationService() {
+        try {
+            val context = context ?: return
+            if (!hasForegroundLocationPermission()) {
+                Toast.makeText(context, "Location permission is required for shuttle tracking.", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val prefsEdit = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE).edit()
+            prefsEdit.putString("app_mode", "shuttle")
+            prefsEdit.putString("online_status", "You are Online")
+            prefsEdit.putString("vehicle_type_id", "6")
+            prefsEdit.apply()
+
+            val serviceIntent = android.content.Intent(context, com.oncab.driver.Classes.LocationService::class.java).apply {
+                action = com.oncab.driver.Classes.AppData.ACTION_START_LOCATION_SERVICE
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun setupDiagnosticsPills() {
+        if (_binding == null || context == null) return
+
+        // 1. GPS Status
+        val lm = requireContext().getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        val isGpsOn = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+        val tvGps = binding.llGpsStatus.getChildAt(0) as? TextView
+        if (isGpsOn) {
+            binding.llGpsStatus.setBackgroundColor(Color.parseColor("#062C1B"))
+            tvGps?.text = "🎯  GPS is on"
+            tvGps?.setTextColor(Color.parseColor("#10B981"))
+        } else {
+            binding.llGpsStatus.setBackgroundColor(Color.parseColor("#2C0606"))
+            tvGps?.text = "🎯  GPS is off (Tap to enable)"
+            tvGps?.setTextColor(Color.parseColor("#EF4444"))
+        }
+        binding.llGpsStatus.setOnClickListener {
+            try {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            } catch (_: Exception) {}
+        }
+
+        // 2. Background Tracking / Battery Optimization Status
+        val pm = requireContext().getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val isIgnoringBattery = pm.isIgnoringBatteryOptimizations(requireContext().packageName)
+        val tvBg = binding.llBackgroundTracking.getChildAt(0) as? TextView
+        if (isIgnoringBattery) {
+            binding.llBackgroundTracking.setBackgroundColor(Color.parseColor("#062C1B"))
+            tvBg?.text = "🔋  Background tracking Unrestricted — safe"
+            tvBg?.setTextColor(Color.parseColor("#10B981"))
+        } else {
+            binding.llBackgroundTracking.setBackgroundColor(Color.parseColor("#2D1500"))
+            tvBg?.text = "🔋  Background tracking Restricted (Tap to fix)"
+            tvBg?.setTextColor(Color.parseColor("#F59E0B"))
+        }
+        binding.llBackgroundTracking.setOnClickListener {
+            try {
+                val intent = android.content.Intent().apply {
+                    action = android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                    data = android.net.Uri.parse("package:${requireContext().packageName}")
+                }
+                startActivity(intent)
+            } catch (e: Exception) {
+                try {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:${requireContext().packageName}")
+                    })
+                } catch (_: Exception) {}
+            }
+        }
+
+        // 3a. Floating Bubble Status (overlay permission)
+        val canOverlay = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(requireContext())
+        val tvFloating = binding.btnFloatingFix.getChildAt(0) as? TextView
+        if (canOverlay) {
+            binding.btnFloatingFix.setBackgroundColor(Color.parseColor("#062C1B"))
+            tvFloating?.text = "💬  Floating bubble status — Active"
+            tvFloating?.setTextColor(Color.parseColor("#10B981"))
+        } else {
+            binding.btnFloatingFix.setBackgroundColor(Color.parseColor("#2D1500"))
+            tvFloating?.text = "💬  Floating bubble status — Inactive (Tap to grant)"
+            tvFloating?.setTextColor(Color.parseColor("#F59E0B"))
+        }
+        binding.btnFloatingFix.setOnClickListener {
+            val prefsLocal = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+            val isOnlineNow = prefsLocal.getString("online_status", "") == "You are Online"
+
+            if (!isOnlineNow) {
+                Toast.makeText(context, "Floating bubble is available only while Online. Please go Online to enable it.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(requireContext())) {
+                try {
+                    val intent = android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${requireContext().packageName}")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {}
+            } else {
+                // Toggle the floating logo via LocationService (allowed because driver is Online)
+                try {
+                    val svcIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
+                        action = com.oncab.driver.Classes.AppData.ACTION_TOGGLE_FLOATING_LOGO
+                        setPackage(requireContext().packageName)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        requireContext().startForegroundService(svcIntent)
+                    } else {
+                        requireContext().startService(svcIntent)
+                    }
+                    Toast.makeText(context, "Toggling floating bubble", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed to toggle floating bubble: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        // 3b. Driver Availability Toggle (Active / Offline) - separate control
+        val tvAvailability = binding.btnAvailabilityToggle.getChildAt(0) as? TextView
+        val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+        val isOnline = prefs.getString("online_status", "") == "You are Online"
+        val currentOrderId = prefs.getString("current_order_id", "") ?: ""
+        val onTrip = currentOrderId.isNotEmpty()
+
+        fun updateAvailabilityUi(isOnlineLocal: Boolean, onTripLocal: Boolean) {
+            if (onTripLocal) {
+                binding.btnAvailabilityToggle.isEnabled = false
+                binding.btnAvailabilityToggle.setBackgroundColor(Color.parseColor("#2D1500"))
+                tvAvailability?.text = "🚌  On Trip — Availability locked"
+                tvAvailability?.setTextColor(Color.parseColor("#F59E0B"))
+            } else {
+                binding.btnAvailabilityToggle.isEnabled = true
+                if (isOnlineLocal) {
+                    binding.btnAvailabilityToggle.setBackgroundColor(Color.parseColor("#062C1B"))
+                    tvAvailability?.text = "🟢  You are Online"
+                    tvAvailability?.setTextColor(Color.parseColor("#10B981"))
+                } else {
+                    binding.btnAvailabilityToggle.setBackgroundColor(Color.parseColor("#2D1500"))
+                    tvAvailability?.text = "🔴  You are Offline (Tap to go Online)"
+                    tvAvailability?.setTextColor(Color.parseColor("#F59E0B"))
+                }
+            }
+        }
+
+        updateAvailabilityUi(isOnline, onTrip)
+
+        binding.btnAvailabilityToggle.setOnClickListener {
+            // Re-read in case state changed
+            val nowOnTrip = prefs.getString("current_order_id", "")?.isNotEmpty() == true
+            if (nowOnTrip) {
+                Toast.makeText(context, "Cannot change availability while on a trip", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            val currentlyOnline = prefs.getString("online_status", "") == "You are Online"
+            val goingOnline = !currentlyOnline
+
+            if (goingOnline) {
+                // Mark as online, start location service and notify server
+                prefs.edit().putString("online_status", "You are Online").apply()
+                try {
+                    ensureShuttleLocationService()
+                } catch (e: Exception) { /* best-effort */ }
+
+                // Call API to set Online; update prefs only on success
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Online"))
+                        if (response.isSuccessful) {
+                            withContext(Dispatchers.Main) {
+                                prefs.edit().putString("online_status", "You are Online").apply()
+                                updateAvailabilityUi(true, false)
+                                Toast.makeText(context, "Duty Status updated to Online", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, "Failed to set Online (HTTP ${response.code()})", Toast.LENGTH_SHORT).show()
+                                updateAvailabilityUi(false, false)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Network error while updating duty status", Toast.LENGTH_SHORT).show()
+                            updateAvailabilityUi(false, false)
+                        }
+                    }
+                }
+            } else {
+                // Mark as offline: call API, then stop services and update prefs on success
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Offline"))
+                        if (response.isSuccessful) {
+                            withContext(Dispatchers.Main) {
+                                prefs.edit().putString("online_status", "You are Offline").apply()
+                                try {
+                                    val serviceIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
+                                        action = com.oncab.driver.Classes.AppData.ACTION_STOP_LOCATION_SERVICE
+                                    }
+                                    requireContext().startService(serviceIntent)
+                                } catch (e: Exception) { /* best-effort */ }
+                                updateAvailabilityUi(false, false)
+                                Toast.makeText(context, "Duty Status updated to Offline", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, "Failed to set Offline (HTTP ${response.code()})", Toast.LENGTH_SHORT).show()
+                                updateAvailabilityUi(true, false)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Network error while updating duty status", Toast.LENGTH_SHORT).show()
+                            updateAvailabilityUi(true, false)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun getBusToken(): String {

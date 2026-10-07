@@ -58,8 +58,13 @@ class SplashActivity : BaseActivity() {
     ) { permissions ->
         val fineLocationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseLocationGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
+        val foregroundLocationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions[Manifest.permission.FOREGROUND_SERVICE_LOCATION] ?: false
+        } else {
+            true
+        }
 
-        if (fineLocationGranted || coarseLocationGranted) {
+        if ((fineLocationGranted || coarseLocationGranted) && foregroundLocationGranted) {
             // Location granted, check for background location if needed
             checkBackgroundLocationPermission()
         } else {
@@ -182,15 +187,41 @@ class SplashActivity : BaseActivity() {
         }
     }
 
-    private fun checkAndRequestPermissions() {
+    private fun getLoggedInMode(): String? {
         val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
+        val busToken = sharedPreferences.getString("bus_token", "") ?: ""
+        val busDriverId = sharedPreferences.getString("bus_driver_id", "") ?: ""
+        val appMode = sharedPreferences.getString("app_mode", "") ?: ""
         val isLogin = prefsManager.isLogin
         val driverId = prefsManager.driverId
-        val isLoggedInUser = isLogin || driverId.isNotEmpty()
-        
+        val vehicleTypeId = prefsManager.vehicleTypeId
+
+        // 1. Check Shuttle Bus Driver Mode
+        val isShuttle = appMode == "shuttle" || vehicleTypeId == "6" || busToken.isNotEmpty()
+        val hasShuttleId = busDriverId.isNotEmpty() || (vehicleTypeId == "6" && driverId.isNotEmpty())
+
+        if (isShuttle && (busToken.isNotEmpty() || hasShuttleId || (isLogin && vehicleTypeId == "6"))) {
+            return "shuttle"
+        }
+
+        // 2. Check Cab Driver Mode
+        val hasCabId = driverId.isNotEmpty() && driverId != "null" && driverId != "0"
+        if ((isLogin || appMode == "cab") && hasCabId && !isShuttle) {
+            return "cab"
+        }
+
+        if (hasCabId && isLogin) {
+            return "cab"
+        }
+
+        return null
+    }
+
+    private fun checkAndRequestPermissions() {
+        val mode = getLoggedInMode()
+
         // If not logged in, proceed to login/landing first. 
-        // We'll ask for location specifically during login (Rapido style).
-        if (!isLoggedInUser) {
+        if (mode == null) {
             proceedToNextActivity()
             return
         }
@@ -199,6 +230,7 @@ class SplashActivity : BaseActivity() {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.FOREGROUND_SERVICE_LOCATION)
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -301,51 +333,43 @@ class SplashActivity : BaseActivity() {
     private fun proceedToNextActivity() {
         val prefsManager = com.oncab.driver.Classes.PrefsManager(this)
         val sessionManager = com.oncab.driver.Classes.SessionManager(this)
-        val isLogin = prefsManager.isLogin
-        val driverId = prefsManager.driverId
-        val vehicleTypeId = prefsManager.vehicleTypeId
+        val mode = getLoggedInMode()
 
-        val isLoggedInUser = isLogin || driverId.isNotEmpty()
-
-        if (isLoggedInUser) {
-            if (!prefsManager.isLogin) {
-                prefsManager.isLogin = true
-            }
-            if (!sessionManager.isLoggedIn() && driverId.isNotEmpty()) {
-                sessionManager.saveSession("session_$driverId", driverId, null, null)
-            }
+        if (mode != null) {
             prefsManager.remove("pending_registration_activity")
             sharedPreferences.edit().remove("pending_registration_activity").commit()
 
-            val sessionId = sessionManager.getSessionId()
-            val hasRealServerSession = !sessionId.isNullOrBlank() &&
-                !sessionId.startsWith("session_") &&
-                !sessionManager.getAuthToken().isNullOrBlank()
-
-            if (hasRealServerSession) {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val isSessionValid = validateSessionOnStartup(sessionManager, sessionId)
-                    withContext(Dispatchers.Main) {
-                        if (!isSessionValid) {
-                            sessionManager.invalidateSessionAndClearPrefs(this@SplashActivity)
-                            startActivity(Intent(this@SplashActivity, AppModeSelectionActivity::class.java))
-                            finish()
-                            return@withContext
-                        }
-                        continueNavigationAfterSessionCheck(prefsManager, vehicleTypeId, driverId)
-                    }
+            // 1. SHUTTLE DRIVER LOGGED IN -> Open Shuttle Dashboard (BusActivity)
+            if (mode == "shuttle") {
+                sharedPreferences.edit().putString("app_mode", "shuttle").putString("vehicle_type_id", "6").commit()
+                val busDriverId = sharedPreferences.getString("bus_driver_id", "") ?: prefsManager.driverId
+                if (!sessionManager.isLoggedIn() && busDriverId.isNotEmpty()) {
+                    val busToken = sharedPreferences.getString("bus_token", null)
+                    sessionManager.saveSession("session_$busDriverId", busDriverId, null, busToken)
                 }
+                startActivity(Intent(this, BusActivity::class.java))
+                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+                finish()
                 return
             }
 
-            continueNavigationAfterSessionCheck(prefsManager, vehicleTypeId, driverId)
-            return
+            // 2. CAB DRIVER LOGGED IN -> Open Cab Dashboard (Dashboard / HomeFragment)
+            if (mode == "cab") {
+                sharedPreferences.edit().putString("app_mode", "cab").commit()
+                val driverId = prefsManager.driverId
+                if (!sessionManager.isLoggedIn() && driverId.isNotEmpty()) {
+                    sessionManager.saveSession("session_$driverId", driverId, null, null)
+                }
+                continueNavigationAfterSessionCheck(prefsManager, prefsManager.vehicleTypeId, driverId)
+                return
+            }
         }
 
         // NOT LOGGED IN OR SESSION EXPIRED
         val pendingActivityName = sharedPreferences.getString("pending_registration_activity", "")
 
         // SECURITY: Only resume registration if they haven't finished it yet (isLogin is false)
+        val isLogin = prefsManager.isLogin
         if (!isLogin && !pendingActivityName.isNullOrEmpty()) {
             try {
                 val pendingActivityClass = Class.forName(pendingActivityName)
@@ -366,19 +390,8 @@ class SplashActivity : BaseActivity() {
     }
 
     private suspend fun validateSessionOnStartup(sessionManager: com.oncab.driver.Classes.SessionManager, sessionId: String): Boolean {
-        return try {
-            val response = ApiClient.apiService.validateSession(com.oncab.driver.Network.SessionValidationRequest(sessionId))
-            if (response.isSuccessful && response.body()?.valid == true) {
-                response.body()?.data?.expires_at?.let { expiresAt ->
-                    sessionManager.updateSessionExpiry(expiresAt)
-                }
-                true
-            } else {
-                false
-            }
-        } catch (_: Exception) {
-            true
-        }
+        // Disabled per user request (driver-validate-session commented out)
+        return true
     }
 
     private fun continueNavigationAfterSessionCheck(prefsManager: com.oncab.driver.Classes.PrefsManager, vehicleTypeId: String, driverId: String) {

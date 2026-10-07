@@ -1,4 +1,4 @@
-package com.oncab.driver.Network
+﻿package com.oncab.driver.Network
 
 import com.oncab.driver.BuildConfig
 import com.oncab.driver.Classes.SessionManager
@@ -29,12 +29,12 @@ object ApiClient {
                 val originalRequest = chain.request()
                 val requestBuilder = originalRequest.newBuilder()
                     .header("Accept", "application/json")
-                
+
                 sessionManager?.let { manager ->
-                    manager.getAuthToken()?.let { token ->
+                    manager.getAuthToken()?.takeIf { it.isNotBlank() }?.let { token ->
                         requestBuilder.header("Authorization", "Bearer $token")
                     }
-                    manager.getSessionId()?.let { sessionId ->
+                    manager.getSessionId()?.takeIf { it.isNotBlank() }?.let { sessionId ->
                         requestBuilder.header("X-Session-ID", sessionId)
                     }
                 }
@@ -44,9 +44,8 @@ object ApiClient {
 
                 if (response.code == 401) {
                     sessionManager?.clearSession()
-                    // Broadcast to all activities to redirect to Login
                     val intent = Intent("com.oncab.driver.ACTION_LOGOUT")
-                    intent.setPackage(sessionManager?.context?.packageName) // Use package name for security
+                    intent.setPackage(sessionManager?.context?.packageName)
                     sessionManager?.context?.sendBroadcast(intent)
                 }
                 response

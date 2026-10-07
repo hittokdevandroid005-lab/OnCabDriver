@@ -72,11 +72,20 @@ class LocationService : Service() {
     }
 
     private fun forceOfflineOnServer() {
-        val driverId = sharedPreferences?.getString("driver_id", "") ?: return
-        val params = mutableMapOf("driver_id" to driverId, "id" to driverId, "type" to "checkout")
+        val appMode = sharedPreferences?.getString("app_mode", "cab") ?: "cab"
+        val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
+        val vTypeId = sharedPreferences?.getString("vehicle_type_id", "4") ?: "4"
+        val isShuttleDriver = appMode == "shuttle" || busToken.isNotEmpty() || vTypeId == "6"
+
         serviceScope.launch {
             try {
-                com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercheckingcheckout, params)
+                if (isShuttleDriver) {
+                    com.oncab.driver.Network.BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Offline"))
+                } else {
+                    val driverId = sharedPreferences?.getString("driver_id", "") ?: return@launch
+                    val params = mutableMapOf("driver_id" to driverId, "id" to driverId, "type" to "checkout")
+                    com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivercheckingcheckout, params)
+                }
                 sharedPreferences?.edit()?.putString("online_status", "You are Offline")?.apply()
                 updateStatusUIInDashboard()
             } catch (e: Exception) {
@@ -214,7 +223,13 @@ class LocationService : Service() {
                             val duration = System.currentTimeMillis() - startTime
                             val distance = Math.sqrt(Math.pow((event.rawX - initialTouchX).toDouble(), 2.0) + Math.pow((event.rawY - initialTouchY).toDouble(), 2.0))
                             if (duration < 500 && distance < 20) {
-                                val intent = Intent(this@LocationService, Dashboard::class.java).apply {
+                                val appMode = sharedPreferences?.getString("app_mode", "cab") ?: "cab"
+                                val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
+                                val vTypeId = sharedPreferences?.getString("vehicle_type_id", "4") ?: "4"
+                                val isShuttle = appMode == "shuttle" || busToken.isNotEmpty() || vTypeId == "6"
+
+                                val targetClass = if (isShuttle) com.oncab.driver.ui.main.BusActivity::class.java else Dashboard::class.java
+                                val intent = Intent(this@LocationService, targetClass).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 }
                                 startActivity(intent)
@@ -279,53 +294,55 @@ class LocationService : Service() {
                 if (shouldUpdateServer) {
                     lastSentLocation = location
                     lastServerUpdateTime = now
+                    val speedVal = if (location.hasSpeed()) String.format(java.util.Locale.US, "%.1f", location.speed * 3.6) else "0.0"
+                    val headingVal = if (location.hasBearing()) String.format(java.util.Locale.US, "%.1f", location.bearing) else "0.0"
                     android.util.Log.d("LOCATION_SYNC", "Updating server: Moved ${location.distanceTo(lastSentLocation ?: location)}m or Heartbeat")
-                    updateLocation(latitude.toString(), longitude.toString())
+                    updateLocation(latitude.toString(), longitude.toString(), speedVal, headingVal)
                 }
             }
         }
     }
 
-    private fun updateLocation(lat: String, lang: String) {
+    private fun updateLocation(lat: String, lang: String, speed: String = "0.0", heading: String = "0.0") {
         val driverId = sharedPreferences?.getString("driver_id", "") ?: ""
-        if (driverId.isEmpty()) {
+        val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
+        val appMode = sharedPreferences?.getString("app_mode", "") ?: ""
+        val vTypeId = sharedPreferences?.getString("vehicle_type_id", "1") ?: "1"
+
+        // For Shuttle Bus drivers, busToken or appMode == "shuttle" or vTypeId == "6" allows updating location
+        val isShuttleDriver = appMode == "shuttle" || busToken.isNotEmpty() || vTypeId == "6"
+
+        if (driverId.isEmpty() && !isShuttleDriver) {
             return
         }
 
         // Only update location if the driver is Online
         val onlineStatus = sharedPreferences?.getString("online_status", "") ?: ""
 
-        val vTypeId = sharedPreferences?.getString("vehicle_type_id", "1") ?: "1"
-        android.util.Log.e("BIKE_DRIVER_SYNC", "--- HEARTBEAT --- ID: $driverId | VehicleType: $vTypeId | Online: $onlineStatus")
-
-        if (onlineStatus != "You are Online") {
+        if (onlineStatus != "You are Online" && !isShuttleDriver) {
             Log.d("DRIVER_LOCATION", "Skipping location update because driver is Offline")
             return
         }
 
-        Log.e("DRIVER_LOCATION_UPLOAD", "Driver ID: $driverId, Lat: $lat, Long: $lang, CarType: ${sharedPreferences?.getString("car_type_id", "EMPTY")}")
+        Log.e("DRIVER_LOCATION_UPLOAD", "Driver ID: $driverId, Lat: $lat, Long: $lang, Speed: $speed, Heading: $heading")
 
         val trackingParams = getCommonParams(driverId, lat, lang)
         val statusParams = getCommonParams(driverId, lat, lang).toMutableMap()
         statusParams["type"] = "update_location"
 
         serviceScope.launch {
-            val appMode = sharedPreferences?.getString("app_mode", "") ?: ""
-            val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
-
-            if (appMode == "shuttle" || busToken.isNotEmpty()) {
+            if (isShuttleDriver) {
                 try {
                     val activeTripId = sharedPreferences?.getString("active_trip_id", "") ?: ""
                     val locParams = mutableMapOf<String, String>(
                         "latitude" to lat,
                         "longitude" to lang,
-                        "speed" to "0.0",
-                        "heading" to "0.0"
+                        "speed" to speed,
+                        "heading" to heading
                     )
-                    if (activeTripId.isNotEmpty()) {
+                    if (activeTripId.isNotEmpty() && activeTripId != "null") {
                         locParams["trip_id"] = activeTripId
                     }
-                    // Debug: log outgoing payload
                     Log.d("SHUTTLE_LOCATION", "Sending shuttle location payload: $locParams")
                     val shuttleResp = com.oncab.driver.Network.BusApiClient.apiService.updateLocation(params = locParams)
                     if (shuttleResp.isSuccessful) {
@@ -345,6 +362,7 @@ class LocationService : Service() {
                 } catch (e: Exception) {
                     Log.e("SHUTTLE_LOCATION", "Shuttle location update failed: ${e.message}")
                 }
+                return@launch // Stop execution here for Shuttle Bus drivers to prevent sending location to Cab Control Server
             }
 
             val now = System.currentTimeMillis()
@@ -476,7 +494,23 @@ class LocationService : Service() {
         throw UnsupportedOperationException("Working on it")
     }
 
+    private fun hasRequiredLocationPermissions(): Boolean {
+        val hasLocationPermission = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return hasLocationPermission && ActivityCompat.checkSelfPermission(this, Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+
+        return hasLocationPermission
+    }
+
     private fun startLocationService() {
+        if (!hasRequiredLocationPermissions()) {
+            Log.w("LOCATION_SERVICE", "Skipping foreground location service start because required permissions are missing.")
+            return
+        }
+
         val channelId = "Location_notification_channel"
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -612,6 +646,32 @@ class LocationService : Service() {
                     stopLocation()
                     visibilityHandler.removeCallbacks(visibilityChecker)
                     cancelServiceWatchdog()
+                }
+                AppData.ACTION_TOGGLE_FLOATING_LOGO -> {
+                    // Toggle overlay visibility without stopping the service — only while driver is Online
+                    try {
+                        val isOnline = getSharedPreferences("loginPref", MODE_PRIVATE).getString("online_status", "") == "You are Online"
+                        if (!isOnline) {
+                            // Ensure overlay is hidden when offline
+                            hideFloatingLogo()
+                            Log.w("LOCATION_SERVICE", "Toggle requested but driver is Offline — overlay will remain hidden")
+                        } else {
+                            if (floatingView != null) {
+                                hideFloatingLogo()
+                                Log.d("LOCATION_SERVICE", "Floating logo hidden via toggle")
+                            } else {
+                                // Only show if overlay permission still granted
+                                if (android.provider.Settings.canDrawOverlays(this)) {
+                                    showFloatingLogo()
+                                    Log.d("LOCATION_SERVICE", "Floating logo shown via toggle")
+                                } else {
+                                    Log.w("LOCATION_SERVICE", "Cannot show floating logo: overlay permission missing")
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("LOCATION_SERVICE", "Error toggling floating logo: ${e.message}")
+                    }
                 }
             }
         }

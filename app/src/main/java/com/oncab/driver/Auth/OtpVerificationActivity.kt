@@ -382,6 +382,11 @@ class OtpVerificationActivity : BaseActivity() {
                             
                             prefsManager.isLogin = status == "200" && extractedId.isNotEmpty()
                             prefsManager.phone = intent.getStringExtra("mobile") ?: ""
+                            sharedPreferences.edit()
+                                .putString("app_mode", "cab")
+                                .remove("bus_token")
+                                .remove("bus_driver_id")
+                                .apply()
                         }
 
                         when (status) {

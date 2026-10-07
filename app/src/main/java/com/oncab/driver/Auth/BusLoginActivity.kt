@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.text.method.DigitsKeyListener
+import android.util.Log
 import androidx.lifecycle.lifecycleScope
 import com.oncab.driver.Activity.BaseActivity
 import com.oncab.driver.Network.BusApiClient
@@ -18,6 +19,10 @@ import org.json.JSONObject
 class BusLoginActivity : BaseActivity() {
     private lateinit var binding: ActivityBusLoginBinding
     private var progressDialog: ProgressDialog? = null
+
+    companion object {
+        private const val TAG = "BusLoginActivity"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,15 +55,31 @@ class BusLoginActivity : BaseActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                Log.d(TAG, "Requesting OTP for mobile: $mobile")
                 val response = BusApiClient.apiService.sendLoginOtp(mapOf("mobile" to mobile))
-                val body = if (response.isSuccessful) response.body()?.string() ?: "" else response.errorBody()?.string() ?: ""
+                val rawBody = if (response.isSuccessful) {
+                    response.body()?.string() ?: ""
+                } else {
+                    response.errorBody()?.string() ?: ""
+                }
+
+                Log.d(TAG, "Response code: ${response.code()}, body: $rawBody")
 
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
-                    if (response.isSuccessful) {
-                        val obj = JSONObject(body)
-                        val status = obj.optString("status", "")
-                        if (status == "200") {
+
+                    if (rawBody.isBlank()) {
+                        showAlert("Server returned an empty response (HTTP ${response.code()}). Please try again.")
+                        return@withContext
+                    }
+
+                    try {
+                        val obj = JSONObject(rawBody)
+                        val statusStr = obj.optString("status", "")
+                        val statusInt = obj.optInt("status", -1)
+                        val isSuccess = obj.optBoolean("success", false) || statusStr == "200" || statusInt == 200 || obj.optInt("code", -1) == 200
+
+                        if (response.isSuccessful && isSuccess) {
                             val mobilePref = getSharedPreferences("loginPref", MODE_PRIVATE)
                             mobilePref.edit().putString("bus_phone", mobile).apply()
 
@@ -70,17 +91,20 @@ class BusLoginActivity : BaseActivity() {
                             overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
                             finish()
                         } else {
-                            val message = obj.optString("message", "Unable to send OTP. Please try again.")
+                            val message = obj.optString("message", "Unable to send OTP. Please check your credentials and try again.")
                             showAlert(message)
                         }
-                    } else {
-                        showAlert("Unable to reach the shuttle server. Please try again.")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "JSON Parsing error for body: $rawBody", e)
+                        showAlert("Server response error (HTTP ${response.code()}). Please try again later.")
                     }
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "Network or unexpected exception in requestOtp", e)
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
-                    showAlert("Network issue. Please check your internet connection and retry.")
+                    val errorMsg = e.localizedMessage ?: "Unknown network error"
+                    showAlert("Network issue: $errorMsg. Please check your connection and retry.")
                 }
             }
         }

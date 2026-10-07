@@ -77,7 +77,9 @@ class VerifyPassengerFragment : Fragment() {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val params = mutableMapOf<String, String>(
-                    "boarding_pass_code" to code
+                    // send both keys to backend (some deployments expect 'code')
+                    "boarding_pass_code" to code,
+                    "code" to code
                 )
                 if (activeTripId.isNotEmpty()) params["trip_id"] = activeTripId
                 if (activeAssignmentId.isNotEmpty()) params["assignment_id"] = activeAssignmentId

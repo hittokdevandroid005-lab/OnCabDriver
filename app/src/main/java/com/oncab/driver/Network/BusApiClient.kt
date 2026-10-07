@@ -10,7 +10,9 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object BusApiClient {
-    private const val BASE_URL = "https://oncab.in/bus-operator-dev/"
+    private const val DEFAULT_BASE_URL = "https://oncab.in/oncabbus/"
+    private val BASE_URL: String = DEFAULT_BASE_URL
+
     private var appContext: Context? = null
 
     fun init(context: Context) {
@@ -32,7 +34,6 @@ object BusApiClient {
             val token = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
                 .getString("bus_token", "") ?: ""
             if (token.isNotEmpty() && original.header("Authorization") == null) {
-                // avoid sensitive literal by building value dynamically
                 val bearerPrefix = "Bearer "
                 val headerVal = bearerPrefix + token
                 requestBuilder.header("Authorization", headerVal)
@@ -49,6 +50,7 @@ object BusApiClient {
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
     }
 

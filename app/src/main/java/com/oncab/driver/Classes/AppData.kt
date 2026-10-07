@@ -6,6 +6,7 @@ object AppData {
     const val LOCATION_SERVICE_ID = 175
     const val ACTION_START_LOCATION_SERVICE = "startlocationservice"
     const val ACTION_STOP_LOCATION_SERVICE = "stoplocationservice"
+    const val ACTION_TOGGLE_FLOATING_LOGO = "togglefloatinglogo"
 
     // Maps each activity to the step number the backend expects
     private val stepMap = mapOf(

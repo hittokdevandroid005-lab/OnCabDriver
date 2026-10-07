@@ -174,6 +174,7 @@
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/llGpsStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="#062C1B"
@@ -192,6 +193,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/llBackgroundTracking"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -226,6 +228,35 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="💬  Floating bubble status — Active"
+                    android:textColor="#F59E0B"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/roboto_medium" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="❯"
+                    android:textColor="#F59E0B"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- Availability Toggle: Online / Offline -->
+            <LinearLayout
+                android:id="@+id/btnAvailabilityToggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="#2D1500"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🔴  You are Offline (Tap to go Online)"
                     android:textColor="#F59E0B"
                     android:textSize="13sp"
                     android:fontFamily="@font/roboto_medium" />

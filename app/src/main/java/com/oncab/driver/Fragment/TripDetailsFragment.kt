@@ -249,8 +249,18 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
         return if (isUsingFrontCamera) 1 else 0
     }
 
+    private val CAMERA_REQ_CODE = 789
+
     private fun showEmbeddedScanner() {
+        // Check camera permission before attempting to open camera
+        if (ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            // Request permission; scanner will be shown once permission result is granted
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQ_CODE)
+            return
+        }
+
         binding.btnToggleEmbeddedScanner.visibility = View.INVISIBLE
+        // Ensure scanner is stopped before changing settings
         binding.embeddedBarcodeScanner.pause()
         val cameraSettings = CameraSettings()
         cameraSettings.requestedCameraId = resolveEmbeddedScannerCameraId()
@@ -259,15 +269,37 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
         binding.cardEmbeddedScannerWindow.visibility = View.VISIBLE
         binding.embeddedBarcodeScanner.decodeContinuous(object : BarcodeCallback {
             override fun barcodeResult(result: BarcodeResult?) {
-                result?.text?.let { code ->
-                    if (!isScanningActive) {
-                        isScanningActive = true
-                        handleScannedQrCode(code)
-                    }
+                val code = result?.text ?: return
+                // debounce: ignore if already processing a scan
+                if (isScanningActive) {
+                    android.util.Log.d("EmbeddedScanner", "Ignored duplicate scan: $code")
+                    return
                 }
+
+                // mark active and pause preview to avoid duplicate callbacks
+                isScanningActive = true
+                try { Toast.makeText(requireContext(), "Scanned: $code", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
+                android.util.Log.d("EmbeddedScanner", "Accepted scan: $code")
+                try {
+                    binding.embeddedBarcodeScanner.pause()
+                } catch (_: Exception) {}
+
+                handleScannedQrCode(code)
             }
         })
         binding.embeddedBarcodeScanner.resume()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == CAMERA_REQ_CODE) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                // Permission granted — open scanner
+                showEmbeddedScanner()
+            } else {
+                Toast.makeText(requireContext(), "Camera permission is required to scan boarding passes.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun hideEmbeddedScanner() {
@@ -281,7 +313,9 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val params = mutableMapOf<String, String>(
-                    "boarding_pass_code" to code
+                    // send both keys to backend (some deployments expect 'code')
+                    "boarding_pass_code" to code,
+                    "code" to code
                 )
                 if (tripId.isNotEmpty()) params["trip_id"] = tripId
                 if (assignmentId.isNotEmpty()) params["assignment_id"] = assignmentId
@@ -303,12 +337,24 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
                         Toast.makeText(requireContext(), "❌ $msg", Toast.LENGTH_LONG).show()
                         speak(msg)
                     }
+
+                    // allow next scan and resume camera preview if scanner UI still open
                     isScanningActive = false
+                    try {
+                        if (binding.cardEmbeddedScannerWindow.visibility == View.VISIBLE) {
+                            binding.embeddedBarcodeScanner.resume()
+                        }
+                    } catch (_: Exception) {}
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(requireContext(), "Network error scanning ticket", Toast.LENGTH_SHORT).show()
                     isScanningActive = false
+                    try {
+                        if (binding.cardEmbeddedScannerWindow.visibility == View.VISIBLE) {
+                            binding.embeddedBarcodeScanner.resume()
+                        }
+                    } catch (_: Exception) {}
                 }
             }
         }
@@ -601,9 +647,9 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
         }
     }
 
-    private fun createStopCircleMarkerBitmap(colorHex: String): BitmapDescriptor {
+    private fun createStopCircleMarkerBitmap(colorHex: String, numberText: String = ""): BitmapDescriptor {
         return try {
-            val size = dpToPx(22f).toInt()
+            val size = dpToPx(28f).toInt()
             val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bitmap)
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -613,9 +659,22 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
             paint.style = android.graphics.Paint.Style.FILL
             canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
 
-            // Inner White Center Dot
+            // Inner White Circle
             paint.color = Color.WHITE
-            canvas.drawCircle(size / 2f, size / 2f, size / 4f, paint)
+            canvas.drawCircle(size / 2f, size / 2f, size / 2.8f, paint)
+
+            if (numberText.isNotEmpty()) {
+                paint.color = Color.parseColor(colorHex)
+                paint.textSize = dpToPx(11f)
+                paint.typeface = Typeface.DEFAULT_BOLD
+                paint.textAlign = android.graphics.Paint.Align.CENTER
+                val fontMetrics = paint.fontMetrics
+                val baseline = (size / 2f) - (fontMetrics.ascent + fontMetrics.descent) / 2f
+                canvas.drawText(numberText, size / 2f, baseline, paint)
+            } else {
+                paint.color = Color.parseColor(colorHex)
+                canvas.drawCircle(size / 2f, size / 2f, size / 5f, paint)
+            }
 
             BitmapDescriptorFactory.fromBitmap(bitmap)
         } catch (_: Exception) {
@@ -629,9 +688,13 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
 
         if (stopList.isEmpty()) return
 
-        val polylineOptions = PolylineOptions()
-            .width(14f)
+        // 1. Always draw sequential stop-to-stop polyline immediately so a clear blue route line is visible at all times
+        val preliminaryPolylineOptions = PolylineOptions()
+            .width(12f)
             .color(Color.parseColor("#3B82F6"))
+            .jointType(JointType.ROUND)
+            .startCap(RoundCap())
+            .endCap(RoundCap())
             .geodesic(true)
 
         val builder = LatLngBounds.Builder()
@@ -643,13 +706,13 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
             val pos = LatLng(lat, lng)
             val name = stop.optString("stop_name", "Stop ${i + 1}")
 
-            polylineOptions.add(pos)
+            preliminaryPolylineOptions.add(pos)
             builder.include(pos)
 
             val markerIcon = when (i) {
-                0 -> createStopCircleMarkerBitmap("#F97316")
-                stopList.size - 1 -> createStopCircleMarkerBitmap("#EF4444")
-                else -> createStopCircleMarkerBitmap("#10B981")
+                0 -> createStopCircleMarkerBitmap("#F97316", "S")
+                stopList.size - 1 -> createStopCircleMarkerBitmap("#EF4444", "E")
+                else -> createStopCircleMarkerBitmap("#10B981", "${i + 1}")
             }
 
             map.addMarker(
@@ -661,25 +724,36 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
             )
         }
 
-        // If we have <2 stops or no API key, draw a simple straight polyline between stops.
+        // Draw initial connected polyline
+        currentRoutePolyline = map.addPolyline(preliminaryPolylineOptions)
+
+        // 2. Fetch Directions API if API key is present and we have multiple stops
         val apiKey = try { getString(R.string.google_maps_key) } catch (_: Exception) { "" }
         val useDirections = stopList.size >= 2 && apiKey.isNotBlank() && apiKey != "YOUR_KEY"
 
-        if (!useDirections) {
-            // Fallback: draw straight polyline between stops
-            map.addPolyline(polylineOptions)
-        } else {
-            // When requesting Directions API, do NOT draw the naive straight polyline; instead fetch route and draw when callback returns
+        if (useDirections) {
             try {
                 val origin = stopList[0]
                 val dest = stopList[stopList.size - 1]
                 val originPos = LatLng(origin.optDouble("latitude", 22.5726), origin.optDouble("longitude", 88.4331))
                 val destPos = LatLng(dest.optDouble("latitude", 22.5726), dest.optDouble("longitude", 88.4331))
 
+                // Waypoint sampling: sample up to 18 waypoints if there are many stops to avoid MAX_WAYPOINTS_EXCEEDED (API limit 23)
                 val waypoints = ArrayList<LatLng>()
-                for (k in 1 until stopList.size - 1) {
-                    val s = stopList[k]
-                    waypoints.add(LatLng(s.optDouble("latitude", 22.5726), s.optDouble("longitude", 88.4331)))
+                if (stopList.size > 2) {
+                    val middleStops = stopList.subList(1, stopList.size - 1)
+                    if (middleStops.size <= 18) {
+                        for (s in middleStops) {
+                            waypoints.add(LatLng(s.optDouble("latitude", 22.5726), s.optDouble("longitude", 88.4331)))
+                        }
+                    } else {
+                        val step = middleStops.size.toDouble() / 18.0
+                        for (k in 0 until 18) {
+                            val idx = (k * step).toInt().coerceAtMost(middleStops.size - 1)
+                            val s = middleStops[idx]
+                            waypoints.add(LatLng(s.optDouble("latitude", 22.5726), s.optDouble("longitude", 88.4331)))
+                        }
+                    }
                 }
 
                 val url = getDirectionsUrl(originPos, destPos, waypoints, apiKey)
@@ -687,8 +761,6 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
                 fetchURL.execute(url, "driving")
             } catch (e: Exception) {
                 e.printStackTrace()
-                // If fetching fails, fall back to naive polyline
-                map.addPolyline(polylineOptions)
             }
         }
 
@@ -725,23 +797,25 @@ class TripDetailsFragment : Fragment(), OnMapReadyCallback, TaskLoadedCallback {
         return "https://maps.googleapis.com/maps/api/directions/json?$parameters"
     }
 
-
     override fun onTaskDone(vararg values: Any?) {
         try {
             if (!isAdded) return
-            val lineOptions = values.getOrNull(0) as? com.google.android.gms.maps.model.PolylineOptions
+            val lineOptions = values.getOrNull(0) as? PolylineOptions
             val distance = values.getOrNull(1) as? String
             val duration = values.getOrNull(2) as? String
 
             activity?.runOnUiThread {
                 val map = googleMap ?: return@runOnUiThread
-                // remove previous route polyline if any
-                try { currentRoutePolyline?.remove() } catch (_: Exception) {}
 
-                if (lineOptions != null) {
-                    // ensure style
+                if (lineOptions != null && lineOptions.points.isNotEmpty()) {
+                    // Remove initial preliminary polyline and replace with smooth road polyline
+                    try { currentRoutePolyline?.remove() } catch (_: Exception) {}
+
                     lineOptions.width(14f)
                     lineOptions.color(Color.parseColor("#3B82F6"))
+                    lineOptions.jointType(JointType.ROUND)
+                    lineOptions.startCap(RoundCap())
+                    lineOptions.endCap(RoundCap())
                     lineOptions.geodesic(true)
                     currentRoutePolyline = map.addPolyline(lineOptions)
 

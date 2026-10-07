@@ -99,8 +99,8 @@ class Dashboard : BaseActivity() {
         appUpdateHelper = AppUpdateHelper(this)
         appUpdateHelper.checkForUpdate(updateLauncher, forceUpdate = true)
 
-        // PERIODIC SESSION VALIDATION
-        startPeriodicSessionValidation()
+        // PERIODIC SESSION VALIDATION (Disabled per user request)
+        // startPeriodicSessionValidation()
 
         binding.bottomNavigationView.setOnItemSelectedListener { item ->
             val now = System.currentTimeMillis()
@@ -650,6 +650,8 @@ class Dashboard : BaseActivity() {
     }
 
     private fun startPeriodicSessionValidation() {
+        // Disabled per user request (driver-validate-session commented out)
+        /*
         val sessionManager = com.oncab.driver.Classes.SessionManager(this)
         lifecycleScope.launch(Dispatchers.IO) {
             while (isActive) {
@@ -706,9 +708,10 @@ class Dashboard : BaseActivity() {
                         android.util.Log.w("SESSION", "Periodic check network error: ${e.message}")
                     }
                 }
-                kotlinx.coroutines.delay(30000) // Check every 30 seconds
+                kotlinx.coroutines.delay(30000)
             }
         }
+        */
     }
 
     companion object {

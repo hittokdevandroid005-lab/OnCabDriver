@@ -10,7 +10,7 @@
         android:icon="@drawable/shuttle_bus" />
 
     <item android:id="@+id/shuttle_menu"
-        android:title="Menu"
+        android:title="Profile"
         android:icon="@drawable/account" />
 
 </menu>
