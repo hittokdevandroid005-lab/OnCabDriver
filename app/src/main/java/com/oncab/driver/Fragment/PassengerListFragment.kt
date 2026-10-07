@@ -51,10 +51,8 @@ class PassengerListFragment : Fragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tripId = arguments?.getString("trip_id") ?: ""
-        // optional stop-specific manifest
         val sId = arguments?.getString("stop_id") ?: ""
         if (!sId.isNullOrBlank()) {
-            // store stop id in tripIdStop scope variable
             stopId = sId
         }
     }
@@ -71,7 +69,6 @@ class PassengerListFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // initialize TTS
         ttsManager = TTSManager(requireContext())
         val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
         val langPref = prefs.getString("tts_lang", "en") ?: "en"
@@ -94,10 +91,6 @@ class PassengerListFragment : Fragment() {
                 loadPassengerManifest()
             }
         }
-
-        // This app uses the embedded scanner in TripDetailsFragment (btnToggleEmbeddedScanner).
-        // Hide the redundant scan button in the manifest screen to avoid duplicate flows.
-//        binding.btnScanPass.visibility = View.GONE
 
         loadPassengerManifest()
     }
@@ -122,7 +115,6 @@ class PassengerListFragment : Fragment() {
 
             try {
                 if (!stopId.isNullOrBlank()) {
-                    // fetch stop-specific passengers
                     val response = BusApiClient.apiService.getStopPassengers(tripId = tripId, stopId = stopId)
                     if (response.isSuccessful) {
                         val bodyStr = response.body()?.string() ?: "{}"
@@ -137,7 +129,6 @@ class PassengerListFragment : Fragment() {
                         passengers = data.optJSONArray("passengers") ?: JSONArray()
                     }
                 } else {
-                    // trip-level manifest
                     val response = BusApiClient.apiService.getTripManifest(tripId = tripId)
                     if (response.isSuccessful) {
                         val bodyStr = response.body()?.string() ?: "{}"
@@ -178,6 +169,37 @@ class PassengerListFragment : Fragment() {
                 }
             }
 
+            // Cross-reference with getTripById to merge exact unmasked mobile numbers
+            try {
+                val tripRes = BusApiClient.apiService.getTripById(tripId = tripId)
+                if (tripRes.isSuccessful) {
+                    val tripBody = tripRes.body()?.string() ?: "{}"
+                    val tripData = JSONObject(tripBody).optJSONObject("data") ?: JSONObject(tripBody)
+                    val bookings = tripData.optJSONArray("bookings") ?: JSONArray()
+
+                    val unmaskedMap = HashMap<String, String>()
+                    for (i in 0 until bookings.length()) {
+                        val b = bookings.optJSONObject(i) ?: continue
+                        val bRef = b.optString("booking_reference", b.optString("id", ""))
+                        val mobileNum = extractUnmaskedMobile(b)
+                        if (bRef.isNotBlank() && mobileNum.isNotBlank() && !mobileNum.contains("X", ignoreCase = true)) {
+                            unmaskedMap[bRef] = mobileNum
+                        }
+                    }
+
+                    for (i in 0 until passengers.length()) {
+                        val p = passengers.optJSONObject(i) ?: continue
+                        val pRef = p.optString("booking_reference", p.optString("id", ""))
+                        if (unmaskedMap.containsKey(pRef)) {
+                            p.put("passenger_mobile", unmaskedMap[pRef])
+                            p.put("unmasked_mobile", unmaskedMap[pRef])
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             val finalTotal = total
             val finalBoarded = boarded
             val finalPending = pending
@@ -188,25 +210,22 @@ class PassengerListFragment : Fragment() {
                 binding.tvBoardedCount.text = finalBoarded.toString()
                 binding.tvPendingCount.text = finalPending.toString()
 
-                    // detect new arrivals
-                    if (finalPassengers.length() > lastPassengerCount && lastPassengerCount != 0) {
-                        val newCount = finalPassengers.length() - lastPassengerCount
-                        val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
-                        val lang = prefs.getString("tts_lang", "en") ?: "en"
-                        ttsManager?.setLanguage(lang)
-                        val msg = when (lang.lowercase()) {
-                            "hi", "hi-in" -> "नया बुकिंग आया।"
-                            "bn", "bn-in", "bn-bd" -> "নতুন বুকিং এসেছে।"
-                            else -> "New booking received."
-                        }
-                        ttsManager?.speak("$msg")
+                if (finalPassengers.length() > lastPassengerCount && lastPassengerCount != 0) {
+                    val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+                    val lang = prefs.getString("tts_lang", "en") ?: "en"
+                    ttsManager?.setLanguage(lang)
+                    val msg = when (lang.lowercase()) {
+                        "hi", "hi-in" -> "नया बुकिंग आया।"
+                        "bn", "bn-in", "bn-bd" -> "নতুন বুকিং এসেছে।"
+                        else -> "New booking received."
                     }
-
-                    lastPassengerCount = finalPassengers.length()
-
-                    renderPassengers(finalPassengers)
+                    ttsManager?.speak(msg)
                 }
+
+                lastPassengerCount = finalPassengers.length()
+                renderPassengers(finalPassengers)
             }
+        }
     }
 
     private fun searchOrManualVerify(query: String) {
@@ -279,7 +298,6 @@ class PassengerListFragment : Fragment() {
     }
 
     private fun createPassengerCard(item: JSONObject): MaterialCardView {
-        // Robust name detection: try multiple possible fields
         var name = item.optString("passenger_name", "").ifEmpty {
             item.optString("name", "")
         }.ifEmpty {
@@ -287,27 +305,23 @@ class PassengerListFragment : Fragment() {
         }.ifEmpty {
             item.optString("customer_name", "")
         }.ifEmpty {
-            // fallback to booking reference or id
             item.optString("booking_reference", "Passenger")
         }
 
-        // mobile: prefer masked for display, but keep unmasked for call action
-        val mobileMasked = item.optString("passenger_mobile_masked", "")
-        val mobileRaw = item.optString("passenger_mobile", "").ifEmpty {
-            item.optString("mobile", "").ifEmpty {
-                item.optString("contact_number", "")
-            }
+        val unmaskedMobile = extractUnmaskedMobile(item)
+        val mobileToDisplay = if (unmaskedMobile.isNotBlank() && !unmaskedMobile.contains("X", ignoreCase = true)) {
+            unmaskedMobile
+        } else {
+            val raw = item.optString("passenger_mobile", item.optString("mobile", item.optString("contact_number", "")))
+            if (raw.isNotBlank() && !raw.contains("X", ignoreCase = true)) raw else raw.replace("X", "").replace("x", "")
         }
-        val mobile = if (mobileMasked.isNotBlank()) mobileMasked else if (mobileRaw.isNotBlank()) mobileRaw else "---"
 
-        // seat_numbers may be either a JSON array or a JSON-encoded string like '["1A","1B"]'
         val rawSeats = when {
             item.has("seat_numbers") -> {
                 val arr = item.optJSONArray("seat_numbers")
                 if (arr != null) {
                     (0 until arr.length()).joinToString(", ") { arr.optString(it) }
                 } else {
-                    // try to parse string-encoded array
                     val s = item.optString("seat_numbers", "")
                     if (s.trim().startsWith("[")) {
                         try {
@@ -326,9 +340,6 @@ class PassengerListFragment : Fragment() {
         val boardingStatus = item.optString("boarding_status", "not_boarded")
         val isBoarded = boardingStatus.equals("boarded", ignoreCase = true)
 
-        // support multiple possible keys from backend for pass code and pin
-        val passCode = item.optString("boarding_pass_code", item.optString("pass_code", item.optString("boarding_pass", item.optString("booking_reference", ""))))
-        val pin = item.optString("boarding_pin", item.optString("pin", item.optString("otp", "")))
         val bookingRef = item.optString("booking_reference", "")
         val originStop = item.optString("origin_stop", "")
         val destinationStop = item.optString("destination_stop", "")
@@ -336,11 +347,9 @@ class PassengerListFragment : Fragment() {
         return MaterialCardView(requireContext()).apply {
             radius = dpToPx(12f)
             cardElevation = dpToPx(6f)
-            // slightly lighter card background for contrast with activity background
             setCardBackgroundColor(Color.parseColor("#0B1220"))
             strokeColor = Color.parseColor("#264153")
             strokeWidth = dpToPx(1f).toInt()
-            // ensure a minimum height so content is visible
             minimumHeight = dpToPx(80f).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -361,7 +370,6 @@ class PassengerListFragment : Fragment() {
                         textSize = 18f
                         typeface = Typeface.DEFAULT_BOLD
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        // ensure text is visible even if long
                         maxLines = 2
                     })
 
@@ -398,32 +406,47 @@ class PassengerListFragment : Fragment() {
                     })
 
                     addView(TextView(context).apply {
-                        text = mobile
+                        text = mobileToDisplay
                         setTextColor(Color.parseColor("#94A3B8"))
                         textSize = 13f
                         setPadding(dpToPx(8f).toInt(), 0, 0, 0)
                     })
 
-                    // call icon: visible only when raw mobile number available
-                    if (mobileRaw.isNotBlank()) {
-                        val iv = android.widget.ImageView(context).apply {
-                            setImageResource(R.drawable.call)
-                            val s = dpToPx(28f).toInt()
-                            layoutParams = LinearLayout.LayoutParams(s, s).apply {
-                                leftMargin = dpToPx(8f).toInt()
-                            }
-                            setOnClickListener {
+                    // Red Circle Call FAB: visible when passenger mobile number is available
+                    val callContainer = android.widget.FrameLayout(context).apply {
+                        val s = dpToPx(34f).toInt()
+                        layoutParams = LinearLayout.LayoutParams(s, s).apply {
+                            leftMargin = dpToPx(10f).toInt()
+                        }
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(Color.parseColor("#EF4444"))
+                        }
+                        setOnClickListener {
+                            val numberToDial = unmaskedMobile.ifEmpty { extractUnmaskedMobile(item) }
+                            val cleanNum = numberToDial.replace("[^0-9+]".toRegex(), "")
+                            if (cleanNum.isNotBlank()) {
                                 try {
-                                    val uri = android.net.Uri.parse("tel:$mobileRaw")
+                                    val uri = android.net.Uri.parse("tel:$cleanNum")
                                     val intent = android.content.Intent(android.content.Intent.ACTION_DIAL, uri)
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "Cannot start call", Toast.LENGTH_SHORT).show()
                                 }
+                            } else {
+                                Toast.makeText(context, "No phone number available to call", Toast.LENGTH_SHORT).show()
                             }
                         }
-                        addView(iv)
+
+                        val iconView = android.widget.ImageView(context).apply {
+                            setImageResource(R.drawable.call)
+                            setColorFilter(Color.WHITE)
+                            val iconSize = dpToPx(18f).toInt()
+                            layoutParams = android.widget.FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
+                        }
+                        addView(iconView)
                     }
+                    addView(callContainer)
                 })
 
                 // show route stops if available
@@ -446,16 +469,6 @@ class PassengerListFragment : Fragment() {
                     })
                 }
 
-                if (passCode.isNotBlank() || pin.isNotBlank()) {
-                    addView(TextView(context).apply {
-                        text = "Pass: ${passCode.ifEmpty { "N/A" }} | PIN: ${pin.ifEmpty { "N/A" }}"
-                        setTextColor(Color.parseColor("#3B82F6"))
-                        textSize = 13f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setPadding(0, dpToPx(6f).toInt(), 0, 0)
-                    })
-                }
-
                 // Add quick action: Mark No-Show for pending passengers
                 if (!isBoarded) {
                     val bookingIdVal = item.optString("booking_id", item.optString("id", ""))
@@ -474,7 +487,6 @@ class PassengerListFragment : Fragment() {
                             }
                         }
                     }
-                    // add button inside the vertical layout so it appears under the data
                     addView(noShowBtn)
                 }
             }
@@ -492,7 +504,6 @@ class PassengerListFragment : Fragment() {
                 params["reason"] = "Passenger did not arrive at stop"
 
                 val response = try {
-                    // call mark-no-show endpoint; if stopId is not provided, pass stopId as "0"
                     val sId = if (stopId.isNullOrBlank()) "0" else stopId
                     BusApiClient.apiService.markNoShow(tripId = tripId, stopId = sId, params = params)
                 } catch (e: Exception) {
@@ -502,7 +513,6 @@ class PassengerListFragment : Fragment() {
                 withContext(Dispatchers.Main) {
                     if (response != null && response.isSuccessful) {
                         Toast.makeText(requireContext(), "Passenger marked as no-show", Toast.LENGTH_SHORT).show()
-                        // speak confirmation
                         val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
                         val lang = prefs.getString("tts_lang", "en") ?: "en"
                         ttsManager?.setLanguage(lang)
@@ -524,6 +534,37 @@ class PassengerListFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun extractUnmaskedMobile(item: JSONObject): String {
+        val keys = listOf(
+            "passenger_mobile", "customer_mobile", "mobile", "contact_number",
+            "phone", "customer_phone", "user_mobile", "booking_mobile"
+        )
+        for (k in keys) {
+            val valStr = item.optString(k, "").trim()
+            if (valStr.isNotBlank() && !valStr.contains("X", ignoreCase = true) && valStr.replace("[^0-9]".toRegex(), "").length >= 10) {
+                return valStr
+            }
+        }
+
+        val nestedKeys = listOf("user", "customer", "passenger", "booking")
+        for (nk in nestedKeys) {
+            val obj = item.optJSONObject(nk) ?: continue
+            for (k in listOf("mobile", "phone", "contact_number", "customer_mobile")) {
+                val valStr = obj.optString(k, "").trim()
+                if (valStr.isNotBlank() && !valStr.contains("X", ignoreCase = true) && valStr.replace("[^0-9]".toRegex(), "").length >= 10) {
+                    return valStr
+                }
+            }
+        }
+
+        val raw = item.optString("passenger_mobile", "").ifEmpty {
+            item.optString("mobile", "").ifEmpty {
+                item.optString("contact_number", "")
+            }
+        }
+        return if (raw.isNotBlank()) raw else item.optString("passenger_mobile_masked", "")
     }
 
     private fun formatSeats(seatStr: String?): String {

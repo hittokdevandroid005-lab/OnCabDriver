@@ -10,7 +10,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object BusApiClient {
-    private const val DEFAULT_BASE_URL = "https://oncab.in/oncabbus/"
+    private const val DEFAULT_BASE_URL = "https://oncab.in/bus-operator-dev/"
     private val BASE_URL: String = DEFAULT_BASE_URL
 
     private var appContext: Context? = null
