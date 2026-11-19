@@ -1,10 +1,15 @@
 package com.oncab.driver.ui.main
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.oncab.driver.Classes.AppUpdateHelper
 import com.oncab.driver.R
@@ -25,9 +30,17 @@ class BusActivity : AppCompatActivity() {
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode != RESULT_OK) {
-            android.util.Log.e("UPDATE", "Update flow failed! Result code: " + result.resultCode)
-            // If mandatory update is cancelled on BusActivity, exit app
             finishAffinity()
+        }
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val fine = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
+        val coarse = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
+        if (!fine && !coarse) {
+            Toast.makeText(this, "Location permission is required for live shuttle tracking", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -41,13 +54,13 @@ class BusActivity : AppCompatActivity() {
         supportActionBar?.setDisplayShowTitleEnabled(true)
         binding.toolbar.setTitleTextColor(Color.WHITE)
 
-        // Initialize and check Force Auto-Update for Shuttle Bus drivers
+        checkAndRequestLocationPermissions()
+
         appUpdateHelper = AppUpdateHelper(this)
         appUpdateHelper.checkForUpdate(updateLauncher, forceUpdate = true)
 
         binding.bottomNavigationView.selectedItemId = R.id.shuttle_home
 
-        // Default fragment on launch
         if (savedInstanceState == null) {
             replaceFragment(BusHomeFragment(), addToBackStack = false)
         }
@@ -82,7 +95,6 @@ class BusActivity : AppCompatActivity() {
             true
         }
 
-        // Inflate menu into toolbar
         binding.toolbar.inflateMenu(R.menu.bus_menu)
         binding.toolbar.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
@@ -94,12 +106,27 @@ class BusActivity : AppCompatActivity() {
             }
         }
 
-        // Modern back navigation
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 handleBusBackPressed()
             }
         })
+    }
+
+    private fun checkAndRequestLocationPermissions() {
+        val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            val permissions = mutableListOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            locationPermissionLauncher.launch(permissions.toTypedArray())
+        }
     }
 
     fun replaceFragment(fragment: Fragment, addToBackStack: Boolean = true) {
@@ -113,7 +140,6 @@ class BusActivity : AppCompatActivity() {
 
         fragmentTransaction.replace(R.id.bus_frame_layout, fragment)
 
-        // Only add sub-navigation/detail fragments to backstack
         if (addToBackStack && fragment !is BusHomeFragment && fragment !is ShuttleDashboardFragment && fragment !is TripSummaryFragment) {
             fragmentTransaction.addToBackStack(fragment.javaClass.simpleName)
         }
@@ -164,6 +190,7 @@ class BusActivity : AppCompatActivity() {
         if (::appUpdateHelper.isInitialized) {
             appUpdateHelper.onResumeCheck(updateLauncher)
         }
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun onDestroy() {

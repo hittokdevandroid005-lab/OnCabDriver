@@ -47,10 +47,12 @@ class LocationService : Service() {
     
     private var lastSentLocation: android.location.Location? = null
     private val MIN_DISTANCE_UPDATE_METERS = 20f
-    private val HEARTBEAT_INTERVAL_MS = 180_000L // 3 minutes
+    private val HEARTBEAT_INTERVAL_MS = 30_000L
     private var lastServerUpdateTime = 0L
     
     private val serviceScope = CoroutineScope(Dispatchers.IO)
+
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     private val gpsStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -65,9 +67,67 @@ class LocationService : Service() {
         val isGpsEnabled = locationManager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
         val isOnline = sharedPreferences?.getString("online_status", "") == "You are Online"
 
-        if (isOnline && !isGpsEnabled) {
-            android.util.Log.e("LOCATION_INTEGRITY", "GPS turned OFF while Online! Forcing server to Offline.")
+        if (isOnline && isGpsEnabled) {
+            Log.d("LOCATION_SYNC", "GPS Restored while Online! Forcing immediate GPS sync.")
+            forceImmediateGpsSync(reason = "gps_restored")
+        } else if (isOnline && !isGpsEnabled) {
+            Log.e("LOCATION_INTEGRITY", "GPS turned OFF while Online! Forcing server to Offline.")
             forceOfflineOnServer()
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+            networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    super.onAvailable(network)
+                    Log.d("LOCATION_SYNC", "Internet RESTORED while Online! Forcing immediate GPS sync.")
+                    forceImmediateGpsSync(reason = "internet_restored")
+                }
+            }
+            val request = android.net.NetworkRequest.Builder()
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, networkCallback!!)
+        } catch (e: Exception) {
+            Log.e("LOCATION_SYNC", "Network callback registration error: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            networkCallback?.let { cm?.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {}
+    }
+
+    fun forceImmediateGpsSync(reason: String = "manual_force") {
+        val isOnline = sharedPreferences?.getString("online_status", "") == "You are Online"
+        if (!isOnline) return
+
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        try {
+            val fusedClient = LocationServices.getFusedLocationProviderClient(this)
+            fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                .addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        lastSentLocation = loc
+                        lastServerUpdateTime = System.currentTimeMillis()
+                        val speedVal = if (loc.hasSpeed()) String.format(java.util.Locale.US, "%.1f", loc.speed * 3.6) else "0.0"
+                        val headingVal = if (loc.hasBearing()) String.format(java.util.Locale.US, "%.1f", loc.bearing) else "0.0"
+
+                        Log.d("LOCATION_SYNC", "FORCE GPS SYNC ($reason): Lat ${loc.latitude}, Lng ${loc.longitude}")
+                        updateLocation(loc.latitude.toString(), loc.longitude.toString(), speedVal, headingVal, isForceSync = true)
+                    }
+                }
+        } catch (e: Exception) {
+            Log.e("LOCATION_SYNC", "Force GPS sync error: ${e.message}")
         }
     }
 
@@ -89,7 +149,7 @@ class LocationService : Service() {
                 sharedPreferences?.edit()?.putString("online_status", "You are Offline")?.apply()
                 updateStatusUIInDashboard()
             } catch (e: Exception) {
-                android.util.Log.e("LOCATION_INTEGRITY", "Failed to force offline: ${e.message}")
+                Log.e("LOCATION_INTEGRITY", "Failed to force offline: ${e.message}")
             }
         }
     }
@@ -105,15 +165,17 @@ class LocationService : Service() {
     override fun onCreate() {
         super.onCreate()
         sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
-        
+
         val filter = android.content.IntentFilter(android.location.LocationManager.PROVIDERS_CHANGED_ACTION)
         registerReceiver(gpsStateReceiver, filter)
-        
-        android.util.Log.d("LOCATION_SERVICE", "Service Created - Integrity monitoring active")
+        registerNetworkCallback()
+
+        Log.d("LOCATION_SERVICE", "Service Created - Integrity monitoring & Force Sync active")
     }
 
     override fun onDestroy() {
         try { unregisterReceiver(gpsStateReceiver) } catch (e: Exception) {}
+        unregisterNetworkCallback()
         super.onDestroy()
     }
     
@@ -125,7 +187,6 @@ class LocationService : Service() {
     }
 
     private fun checkAppVisibilityAndManageLogo() {
-        // Ensure we have fresh prefs for online status
         sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
         val isOnline = sharedPreferences?.getString("online_status", "") == "You are Online"
 
@@ -134,7 +195,6 @@ class LocationService : Service() {
             return
         }
 
-        // PROFESSIONAL CHECK: Use ActivityManager to see if our package is the current foreground
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         var isAppInForeground = false
         
@@ -149,14 +209,11 @@ class LocationService : Service() {
                     }
                 }
             }
-        } catch (e: Exception) {
-            // Fallback: If we can't check processes, assume foreground if screen is ON and activity was recently seen
-        }
+        } catch (_: Exception) {}
 
         if (isAppInForeground) {
             hideFloatingLogo()
         } else {
-            // Ensure Overlay permission is still granted
             if (android.provider.Settings.canDrawOverlays(this)) {
                 showFloatingLogo()
             } else {
@@ -216,7 +273,7 @@ class LocationService : Service() {
                             params.y = initialY + (event.rawY - initialTouchY).toInt()
                             try {
                                 windowManager.updateViewLayout(floatingView, params)
-                            } catch (e: Exception) {}
+                            } catch (_: Exception) {}
                             return true
                         }
                         MotionEvent.ACTION_UP -> {
@@ -233,6 +290,15 @@ class LocationService : Service() {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 }
                                 startActivity(intent)
+
+                                if (isShuttle) {
+                                    try {
+                                        val broadcastIntent = Intent("com.oncab.driver.ACTION_OPEN_STOP_ACTIONS").apply {
+                                            setPackage(packageName)
+                                        }
+                                        sendBroadcast(broadcastIntent)
+                                    } catch (_: Exception) {}
+                                }
                             }
                             return true
                         }
@@ -251,18 +317,16 @@ class LocationService : Service() {
         floatingView?.let {
             try {
                 windowManager.removeView(it)
-            } catch (e: Exception) {}
+            } catch (_: Exception) {}
             floatingView = null
         }
     }
 
-    // Rate limiting constants to avoid server 429 responses
-    private val TRACKING_MIN_INTERVAL_MS = 10_000L // Increased from 5s to 10s to avoid 429
-    private val STATUS_MIN_INTERVAL_MS = 30_000L // send status updates at most once every 30s
+    private val TRACKING_MIN_INTERVAL_MS = 10_000L
+    private val STATUS_MIN_INTERVAL_MS = 30_000L
     private val PREF_KEY_LAST_TRACKING = "last_tracking_time"
     private val PREF_KEY_LAST_STATUS = "last_status_time"
     private val PREF_KEY_RETRY_UNTIL = "server_retry_until"
-
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(locationResult: LocationResult) {
@@ -273,7 +337,6 @@ class LocationService : Service() {
 
                 sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
                 
-                // OPTIMIZATION: Update database if driver moved significatly (>20m) OR if 3 mins passed (Heartbeat)
                 val now = System.currentTimeMillis()
                 val shouldUpdateServer: Boolean
                 if (lastSentLocation == null) {
@@ -296,39 +359,35 @@ class LocationService : Service() {
                     lastServerUpdateTime = now
                     val speedVal = if (location.hasSpeed()) String.format(java.util.Locale.US, "%.1f", location.speed * 3.6) else "0.0"
                     val headingVal = if (location.hasBearing()) String.format(java.util.Locale.US, "%.1f", location.bearing) else "0.0"
-                    android.util.Log.d("LOCATION_SYNC", "Updating server: Moved ${location.distanceTo(lastSentLocation ?: location)}m or Heartbeat")
+                    Log.d("LOCATION_SYNC", "Updating server: Moved ${location.distanceTo(lastSentLocation ?: location)}m or Heartbeat")
                     updateLocation(latitude.toString(), longitude.toString(), speedVal, headingVal)
                 }
             }
         }
     }
 
-    private fun updateLocation(lat: String, lang: String, speed: String = "0.0", heading: String = "0.0") {
+    private fun updateLocation(lat: String, lang: String, speed: String = "0.0", heading: String = "0.0", isForceSync: Boolean = false) {
         val driverId = sharedPreferences?.getString("driver_id", "") ?: ""
         val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
         val appMode = sharedPreferences?.getString("app_mode", "") ?: ""
         val vTypeId = sharedPreferences?.getString("vehicle_type_id", "1") ?: "1"
 
-        // For Shuttle Bus drivers, busToken or appMode == "shuttle" or vTypeId == "6" allows updating location
         val isShuttleDriver = appMode == "shuttle" || busToken.isNotEmpty() || vTypeId == "6"
 
-        if (driverId.isEmpty() && !isShuttleDriver) {
-            return
-        }
+        if (driverId.isEmpty() && !isShuttleDriver) return
 
-        // Only update location if the driver is Online
         val onlineStatus = sharedPreferences?.getString("online_status", "") ?: ""
+        if (onlineStatus != "You are Online") return
 
-        if (onlineStatus != "You are Online" && !isShuttleDriver) {
-            Log.d("DRIVER_LOCATION", "Skipping location update because driver is Offline")
-            return
+        val trackingParams = getCommonParams(driverId, lat, lang).toMutableMap()
+        if (isForceSync) {
+            trackingParams["is_force_sync"] = "true"
         }
-
-        Log.e("DRIVER_LOCATION_UPLOAD", "Driver ID: $driverId, Lat: $lat, Long: $lang, Speed: $speed, Heading: $heading")
-
-        val trackingParams = getCommonParams(driverId, lat, lang)
         val statusParams = getCommonParams(driverId, lat, lang).toMutableMap()
         statusParams["type"] = "update_location"
+        if (isForceSync) {
+            statusParams["is_force_sync"] = "true"
+        }
 
         serviceScope.launch {
             if (isShuttleDriver) {
@@ -343,125 +402,70 @@ class LocationService : Service() {
                     if (activeTripId.isNotEmpty() && activeTripId != "null") {
                         locParams["trip_id"] = activeTripId
                     }
-                    Log.d("SHUTTLE_LOCATION", "Sending shuttle location payload: $locParams")
+                    if (isForceSync) {
+                        locParams["is_force_sync"] = "true"
+                    }
                     val shuttleResp = com.oncab.driver.Network.BusApiClient.apiService.updateLocation(params = locParams)
-                    if (shuttleResp.isSuccessful) {
-                        val respStr = shuttleResp.body()?.string() ?: ""
-                        Log.d("SHUTTLE_LOCATION", "UpdateLocation success: $respStr")
-                    } else {
+                    if (!shuttleResp.isSuccessful) {
                         val code = shuttleResp.code()
-                        val err = shuttleResp.errorBody()?.string()
-                        Log.e("SHUTTLE_LOCATION", "UpdateLocation failed: $code - $err")
                         if (code == 429) {
                             val retryAfter = shuttleResp.headers()["retry-after"]?.toLongOrNull() ?: 30L
                             val until = System.currentTimeMillis() + retryAfter * 1000L
                             sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
-                            Log.w("DRIVER_LOCATION_RATE", "Received 429 from shuttle update. retry-after=$retryAfter seconds. Pausing until $until")
                         }
                     }
                 } catch (e: Exception) {
                     Log.e("SHUTTLE_LOCATION", "Shuttle location update failed: ${e.message}")
                 }
-                return@launch // Stop execution here for Shuttle Bus drivers to prevent sending location to Cab Control Server
+                return@launch
             }
 
             val now = System.currentTimeMillis()
-
-            // Respect server-specified retry window (from previous 429 Retry-After)
             val serverRetryUntil = sharedPreferences?.getLong(PREF_KEY_RETRY_UNTIL, 0L) ?: 0L
-            if (now < serverRetryUntil) {
-                Log.w("DRIVER_LOCATION_RATE", "Skipping network calls until serverRetryUntil=${serverRetryUntil} (now=$now)")
-                return@launch
-            }
+            if (now < serverRetryUntil && !isForceSync) return@launch
 
-            // Throttle tracking and status calls to avoid exceeding rate limits
             val lastTracking = sharedPreferences?.getLong(PREF_KEY_LAST_TRACKING, 0L) ?: 0L
             val lastStatus = sharedPreferences?.getLong(PREF_KEY_LAST_STATUS, 0L) ?: 0L
-            val shouldSendTracking = (now - lastTracking) >= TRACKING_MIN_INTERVAL_MS
-            val shouldSendStatus = (now - lastStatus) >= STATUS_MIN_INTERVAL_MS
+            val shouldSendTracking = isForceSync || (now - lastTracking) >= TRACKING_MIN_INTERVAL_MS
+            val shouldSendStatus = isForceSync || (now - lastStatus) >= STATUS_MIN_INTERVAL_MS
 
-            if (!shouldSendTracking && !shouldSendStatus) {
-                Log.d("DRIVER_LOCATION_RATE", "Skipping both tracking and status: lastTracking=$lastTracking lastStatus=$lastStatus now=$now")
-                return@launch
-            }
+            if (!shouldSendTracking && !shouldSendStatus) return@launch
 
-            // Update preference timestamps proactively to avoid concurrent sends
-            if (shouldSendTracking) {
-                sharedPreferences?.edit()?.putLong(PREF_KEY_LAST_TRACKING, now)?.apply()
-            }
-            if (shouldSendStatus) {
-                sharedPreferences?.edit()?.putLong(PREF_KEY_LAST_STATUS, now)?.apply()
-            }
+            if (shouldSendTracking) sharedPreferences?.edit()?.putLong(PREF_KEY_LAST_TRACKING, now)?.apply()
+            if (shouldSendStatus) sharedPreferences?.edit()?.putLong(PREF_KEY_LAST_STATUS, now)?.apply()
+
             try {
-                // 1. Primary Tracking API
                 if (shouldSendTracking) {
-                    val trackingResponse = com.oncab.driver.Network.ApiClient.apiService.postForm(
-                        Urls.drivertracking, trackingParams)
-                    if (trackingResponse.isSuccessful) {
-                        val trackingStr = trackingResponse.body()?.string() ?: ""
-                        Log.e("DRIVER_LOCATION_RESPONSE", "Tracking API Success: $trackingStr")
-                    } else {
-                        val code = trackingResponse.code()
-                        val err = trackingResponse.errorBody()?.string()
-                        Log.e("DRIVER_LOCATION_RESPONSE", "Tracking API Failed: $code - $err")
-
-                        if (code == 429) {
-                            // Honor server's Retry-After header (seconds)
-                            val retryAfter = trackingResponse.headers()["retry-after"]?.toLongOrNull() ?: 30L
-                            val until = System.currentTimeMillis() + retryAfter * 1000L
-                            sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
-                            Log.w("DRIVER_LOCATION_RATE", "Received 429 from tracking API. retry-after=$retryAfter seconds. Will pause until $until")
-                        }
+                    val trackingResponse = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.drivertracking, trackingParams)
+                    if (!trackingResponse.isSuccessful && trackingResponse.code() == 429) {
+                        val retryAfter = trackingResponse.headers()["retry-after"]?.toLongOrNull() ?: 30L
+                        val until = System.currentTimeMillis() + retryAfter * 1000L
+                        sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
                     }
-                } else {
-                    Log.d("DRIVER_LOCATION_RATE", "Not sending tracking (sent recently)")
                 }
-            } catch (e: Exception) {
-                Log.e("DRIVER_LOCATION_ERROR", "Tracking API Error: ${e.message}")
-            }
+            } catch (_: Exception) {}
 
             try {
-                // 2. Status API (Often used for searchable location)
                 if (shouldSendStatus) {
                     val statusResponse = com.oncab.driver.Network.ApiClient.apiService.postForm(Urls.driverstatus, statusParams)
-                    if (statusResponse.isSuccessful) {
-                        val statusStr = statusResponse.body()?.string() ?: ""
-                        Log.e("DRIVER_LOCATION_RESPONSE", "Status API Success: $statusStr")
-                    } else {
-                        val code = statusResponse.code()
-                        val err = statusResponse.errorBody()?.string()
-                        Log.e("DRIVER_LOCATION_RESPONSE", "Status API Failed: $code - $err")
-                        if (code == 429) {
-                            val retryAfter = statusResponse.headers()["retry-after"]?.toLongOrNull() ?: 30L
-                            val until = System.currentTimeMillis() + retryAfter * 1000L
-                            sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
-                            Log.w("DRIVER_LOCATION_RATE", "Received 429 from status API. retry-after=$retryAfter seconds. Will pause until $until")
-                        }
+                    if (!statusResponse.isSuccessful && statusResponse.code() == 429) {
+                        val retryAfter = statusResponse.headers()["retry-after"]?.toLongOrNull() ?: 30L
+                        val until = System.currentTimeMillis() + retryAfter * 1000L
+                        sharedPreferences?.edit()?.putLong(PREF_KEY_RETRY_UNTIL, until)?.apply()
                     }
-                } else {
-                    Log.d("DRIVER_LOCATION_RATE", "Not sending status (sent recently)")
                 }
-            } catch (e: Exception) {
-                Log.e("DRIVER_LOCATION_ERROR", "Status API Error: ${e.message}")
-            }
+            } catch (_: Exception) {}
         }
     }
 
     private fun getCommonParams(driverId: String, lat: String, lang: String): Map<String, String> {
         val map = HashMap<String, String>()
-        // Car (Sedan/Mini) is ID 4, Auto is 3, Bike is 1 as per server JSON
         val vehicleTypeId = sharedPreferences?.getString("vehicle_type_id", "1") ?: "1"
-        val carTypeId = sharedPreferences?.getString("car_type_id", "") ?: ""
 
-        Log.e("BIKE_DRIVER_SYNC", "--- HEARTBEAT --- ID: $driverId | VehicleType: $vehicleTypeId (1=Bike)")
-        Log.d("DRIVER_LOCATION_UPLOAD", "Syncing with ID: $driverId, Type: $vehicleTypeId, CarType: $carTypeId")
-
-        // Driver ID variants
         map["driver_id"] = driverId
         map["id"] = driverId
         map["driverId"] = driverId
 
-        // Location variants
         map["lat"] = lat
         map["long"] = lang
         map["lng"] = lang
@@ -471,7 +475,6 @@ class LocationService : Service() {
         map["driver_long"] = lang
         map["driver_lng"] = lang
 
-        // Vehicle/Type info
         map["type_id"] = vehicleTypeId
         map["vehicle_type_id"] = vehicleTypeId
         map["car_type_id"] = sharedPreferences?.getString("car_type_id", "") ?: ""
@@ -481,40 +484,32 @@ class LocationService : Service() {
             ?: ""
         map["fcm_token"] = fcmToken
         map["device_id"] = fcmToken
-        
-        // Log token presence
-        if (fcmToken.isEmpty()) {
-            Log.e("BIKE_SYNC_DATA", "CRITICAL ERROR: FCM Token is EMPTY in SharedPreferences!")
-        }
 
         return map
     }
 
     override fun onBind(intent: Intent): IBinder? {
-        throw UnsupportedOperationException("Working on it")
+        return null
     }
 
     private fun hasRequiredLocationPermissions(): Boolean {
-        val hasLocationPermission = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        return ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return hasLocationPermission && ActivityCompat.checkSelfPermission(this, Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        }
-
-        return hasLocationPermission
     }
 
     private fun startLocationService() {
-        if (!hasRequiredLocationPermissions()) {
-            Log.w("LOCATION_SERVICE", "Skipping foreground location service start because required permissions are missing.")
-            return
-        }
-
         val channelId = "Location_notification_channel"
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val intent = Intent(this, Dashboard::class.java).apply {
+        sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
+        val appMode = sharedPreferences?.getString("app_mode", "") ?: ""
+        val busToken = sharedPreferences?.getString("bus_token", "") ?: ""
+        val vTypeId = sharedPreferences?.getString("vehicle_type_id", "") ?: ""
+        val isShuttle = appMode == "shuttle" || appMode == "bus" || busToken.isNotEmpty() || vTypeId == "6"
+
+        val targetClass = if (isShuttle) com.oncab.driver.ui.main.BusActivity::class.java else Dashboard::class.java
+
+        val intent = Intent(this, targetClass).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
 
@@ -523,36 +518,33 @@ class LocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Standardize behavior like Uber/Ola
         val isOnline = sharedPreferences?.getString("online_status", "") == "You are Online"
         val title = if (isOnline) "You're Online" else "OnCab Partner"
         val text = if (isOnline) "Looking for rides..." else "Tap to go online"
 
         val builder = NotificationCompat.Builder(this, channelId).apply {
-            setSmallIcon(R.drawable.logo_partnermain) // Professional App logo
+            setSmallIcon(R.drawable.logo_partnermain)
             setContentTitle(title)
             setContentText(text)
             setContentIntent(pendingIntent)
             setOngoing(true)
-            priority = NotificationCompat.PRIORITY_HIGH // Increased priority for reliability
-            
-            // Critical for Android 10+ background location
+            priority = NotificationCompat.PRIORITY_HIGH
             setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId, "Driver Status",
-                NotificationManager.IMPORTANCE_HIGH // High importance keeps service alive on Oppo/Vivo
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Shows your current online status"
-                setSound(null, null) 
+                setSound(null, null)
                 enableLights(false)
             }
             notificationManager.createNotificationChannel(channel)
         }
 
-        // IMPORTANT: startForeground MUST be called before any early returns to avoid ANR/Crash on Android 12+
+        // CRITICAL: MUST call startForeground FIRST before any return!
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 AppData.LOCATION_SERVICE_ID,
@@ -563,23 +555,18 @@ class LocationService : Service() {
             startForeground(AppData.LOCATION_SERVICE_ID, builder.build())
         }
 
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!hasRequiredLocationPermissions()) {
+            Log.w("LOCATION_SERVICE", "Location permissions missing. Skipping location updates.")
             return
         }
 
-        // Optimization for Background Stability & Battery
         val isWorkingOnTrip = sharedPreferences?.getString("current_order_id", "")?.isNotEmpty() == true
-        
-        // PROFESSIONAL: Always use High Accuracy when Online to catch 20m movements accurately
-        // Uber/Ola standards: High accuracy while looking for or doing rides.
         val priority = Priority.PRIORITY_HIGH_ACCURACY
-        val interval = if (isWorkingOnTrip) 5000L else 10000L // Fast updates to ensure 20m is hit correctly
+        val interval = if (isWorkingOnTrip) 5000L else 10000L
         
         val locationRequest = LocationRequest.Builder(priority, interval)
             .setMinUpdateIntervalMillis(5000)
-            .setMaxUpdateDelayMillis(interval) // Remove large delay for immediate syncing
+            .setMaxUpdateDelayMillis(interval)
             .build()
 
         try {
@@ -602,9 +589,8 @@ class LocationService : Service() {
                     android.os.PowerManager.PARTIAL_WAKE_LOCK,
                     "OnCab:LocationWakeLock"
                 )
-                // Hold indefinitely while Online to ensure tracking works with screen off
                 wakeLock?.acquire()
-                Log.d("LOCATION_SERVICE", "WakeLock Acquired - CPU will stay awake for tracking")
+                Log.d("LOCATION_SERVICE", "WakeLock Acquired")
             }
         } else {
             stopWakeLock()
@@ -632,7 +618,6 @@ class LocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         sharedPreferences = getSharedPreferences("loginPref", MODE_PRIVATE)
         
-        // WATCHDOG: Ensure service is monitored
         scheduleServiceWatchdog()
         
         intent?.action?.let { action ->
@@ -648,24 +633,16 @@ class LocationService : Service() {
                     cancelServiceWatchdog()
                 }
                 AppData.ACTION_TOGGLE_FLOATING_LOGO -> {
-                    // Toggle overlay visibility without stopping the service — only while driver is Online
                     try {
                         val isOnline = getSharedPreferences("loginPref", MODE_PRIVATE).getString("online_status", "") == "You are Online"
                         if (!isOnline) {
-                            // Ensure overlay is hidden when offline
                             hideFloatingLogo()
-                            Log.w("LOCATION_SERVICE", "Toggle requested but driver is Offline — overlay will remain hidden")
                         } else {
                             if (floatingView != null) {
                                 hideFloatingLogo()
-                                Log.d("LOCATION_SERVICE", "Floating logo hidden via toggle")
                             } else {
-                                // Only show if overlay permission still granted
                                 if (android.provider.Settings.canDrawOverlays(this)) {
                                     showFloatingLogo()
-                                    Log.d("LOCATION_SERVICE", "Floating logo shown via toggle")
-                                } else {
-                                    Log.w("LOCATION_SERVICE", "Cannot show floating logo: overlay permission missing")
                                 }
                             }
                         }
@@ -680,7 +657,6 @@ class LocationService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // PROFESSIONAL TRICK: If user swipes app away, restart service immediately
         val restartServiceIntent = Intent(applicationContext, this.javaClass).apply {
             action = AppData.ACTION_START_LOCATION_SERVICE
             setPackage(packageName)
@@ -705,7 +681,6 @@ class LocationService : Service() {
             this, 101, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        // Repeat every 15 minutes to ensure service is alive
         alarmManager.setInexactRepeating(
             android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
             android.os.SystemClock.elapsedRealtime() + 900000,
@@ -724,5 +699,3 @@ class LocationService : Service() {
         alarmManager.cancel(pendingIntent)
     }
 }
-
-

@@ -22,9 +22,9 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
         android:background="#0F172A"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -32,7 +32,8 @@
 
         <RelativeLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp">
 
             <ImageView
                 android:id="@+id/btnBack"
@@ -276,8 +277,7 @@
             android:src="@drawable/baseline_my_location_24"
             app:fabSize="mini"
             android:layout_gravity="center"
-            app:backgroundTint="#1E293B"
-             />
+            app:backgroundTint="#1E293B" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/btnToggleEmbeddedScanner"
@@ -290,9 +290,20 @@
             app:backgroundTint="#EF4444"
             app:tint="#FFFFFF"
             android:visibility="invisible"/>
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/stoppage"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@drawable/add_stoppage4"
+            app:fabSize="mini"
+            android:layout_gravity="center"
+            app:backgroundTint="#FFFFFF"
+            app:tint="@null" />
+
     </LinearLayout>
 
-    <!-- 5. Embedded Floating Camera Scanner Window (Over Map as seen in Image 2!) -->
+    <!-- 5. Embedded Floating Camera Scanner Window -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardEmbeddedScannerWindow"
         android:layout_width="240dp"
@@ -434,12 +445,14 @@
     <!-- 7. Bottom Sheet Stop Navigation Bar & Rider OTP Verification -->
     <LinearLayout
         android:id="@+id/bottomStopNavSheet"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="#0F172A"
         android:padding="8dp"
-        app:layout_constraintBottom_toBottomOf="parent">
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <!-- Stop Navigation Row (< Garia 📍 >) -->
         <LinearLayout
@@ -472,7 +485,7 @@
                     android:text="Garia Stop 📍"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
-                    android:fontFamily="@font/roboto_bold" />
+                    android:fontFamily="@font/roboto_bold"/>
 
                 <TextView
                     android:id="@+id/tvNavStopPickups"
@@ -501,7 +514,7 @@
             android:id="@+id/cardRiderOtpVerification"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="5dp"
             app:cardBackgroundColor="#1E293B"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
@@ -533,7 +546,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="7dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -584,10 +597,10 @@
     </LinearLayout>
 
     <!-- Hidden elements for code compatibility -->
-    <TextView android:id="@+id/tvStatusPill" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-    <TextView android:id="@+id/tvVehicleNumber" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-    <TextView android:id="@+id/tvVehicleModel" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-    <TextView android:id="@+id/tvDepartureTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-    <TextView android:id="@+id/tvArrivalTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <TextView android:id="@+id/tvStatusPill" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" />
+    <TextView android:id="@+id/tvVehicleNumber" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" />
+    <TextView android:id="@+id/tvVehicleModel" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" />
+    <TextView android:id="@+id/tvDepartureTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" />
+    <TextView android:id="@+id/tvArrivalTime" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

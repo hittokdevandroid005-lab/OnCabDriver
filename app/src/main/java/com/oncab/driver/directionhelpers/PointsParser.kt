@@ -34,18 +34,41 @@ class PointsParser(
             if (jsonData.isNotEmpty() && !jsonData[0].isNullOrEmpty()) {
                 jObject = JSONObject(jsonData[0]!!)
 
-                try {
-                    val jRoutes = jObject.getJSONArray("routes")
-                    if (jRoutes.length() > 0) {
-                        val jLegs = jRoutes.getJSONObject(0).getJSONArray("legs")
-                        if (jLegs.length() > 0) {
-                            val leg = jLegs.getJSONObject(0)
-                            distance = leg.getJSONObject("distance").getString("text")
-                            duration = leg.getJSONObject("duration").getString("text")
+                // 1. OSRM Distance & Duration
+                val osrmCode = jObject.optString("code", "")
+                if (osrmCode.equals("Ok", true) || jObject.has("routes")) {
+                    val jRoutes = jObject.optJSONArray("routes")
+                    if (jRoutes != null && jRoutes.length() > 0) {
+                        val routeObj = jRoutes.getJSONObject(0)
+                        val distMeters = routeObj.optDouble("distance", 0.0)
+                        val durSecs = routeObj.optDouble("duration", 0.0)
+
+                        if (distMeters > 0) {
+                            val km = distMeters / 1000.0
+                            distance = String.format(Locale.US, "%.1f km", km)
+                        }
+                        if (durSecs > 0) {
+                            val mins = (durSecs / 60.0).toInt()
+                            duration = "$mins mins"
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("PointsParser", "Error parsing distance/duration: ${e.message}")
+                }
+
+                // 2. Google Directions Distance & Duration (Fallback)
+                if (distance.isNullOrEmpty()) {
+                    try {
+                        val jRoutes = jObject.getJSONArray("routes")
+                        if (jRoutes.length() > 0) {
+                            val jLegs = jRoutes.getJSONObject(0).getJSONArray("legs")
+                            if (jLegs.length() > 0) {
+                                val leg = jLegs.getJSONObject(0)
+                                distance = leg.getJSONObject("distance").getString("text")
+                                duration = leg.getJSONObject("duration").getString("text")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("PointsParser", "Error parsing distance/duration: ${e.message}")
+                    }
                 }
 
                 val parser = DataParser()

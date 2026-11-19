@@ -1079,8 +1079,7 @@ class AcceptActivity : AppCompatActivity(), OnMapReadyCallback, TaskLoadedCallba
     }
 
     private fun getUrl(origin: LatLng, dest: LatLng, directionMode: String): String {
-        val apiKey = getString(R.string.api_key)
-        return "https://maps.googleapis.com/maps/api/directions/json?origin=${origin.latitude},${origin.longitude}&destination=${dest.latitude},${dest.longitude}&mode=$directionMode&key=$apiKey"
+        return "https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${dest.longitude},${dest.latitude}?overview=full&geometries=geojson"
     }
 
     override fun onTaskDone(vararg values: Any?) {

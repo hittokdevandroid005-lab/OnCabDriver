@@ -25,7 +25,7 @@ class FetchURL(
         }
         try {
             data = downloadUrl(strings[0])
-            Log.d("mylog", "Background task data $data")
+            Log.d("mylog", "Background task data length: ${data.length}")
         } catch (e: Exception) {
             Log.d("Background Task", e.toString())
         }
@@ -47,6 +47,9 @@ class FetchURL(
         try {
             val url = URL(strUrl)
             urlConnection = url.openConnection() as HttpURLConnection
+            urlConnection.setRequestProperty("User-Agent", "OnCabDriverApp/1.0 (Linux; Android)")
+            urlConnection.connectTimeout = 10000
+            urlConnection.readTimeout = 10000
             urlConnection.connect()
             iStream = urlConnection.inputStream
             val br = BufferedReader(InputStreamReader(iStream))
@@ -56,7 +59,7 @@ class FetchURL(
                 sb.append(line)
             }
             data = sb.toString()
-            Log.d("mylog", "Downloaded URL: $data")
+            Log.d("mylog", "Downloaded OSRM Data: ${data.take(100)}...")
             br.close()
         } catch (e: Exception) {
             Log.d("mylog", "Exception downloading URL: $e")

@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:cardBackgroundColor="#0F172A"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="16dp"
+    app:strokeColor="#10B981"
+    app:strokeWidth="2dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <!-- Glowing Icon Badge -->
+        <TextView
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="#062C1B"
+            android:gravity="center"
+            android:text="🔔"
+            android:textColor="#10B981"
+            android:textSize="28sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="@font/roboto_bold"
+            android:text="NEW BOOKING RECEIVED!"
+            android:textColor="#10B981"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/tvNewSeatsCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/roboto_bold"
+            android:text="+1 SEAT BOOKED"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- Dynamic Passenger & Pickup Box -->
+        <LinearLayout
+            android:id="@+id/boxNewPassengerDetails"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#070A0F"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvNewPassengerName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/roboto_bold"
+                android:text="Passenger: New Rider"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+
+          <!--  <TextView
+                android:id="@+id/tvNewPickupStop"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/roboto_bold"
+                android:text="🟢 Pickup: Stoppage"
+                android:textColor="#10B981"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvNewDropStop"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/roboto_bold"
+                android:text="🔴 Dropoff: Destination"
+                android:textColor="#EF4444"
+                android:textSize="13sp" />-->
+        </LinearLayout>
+
+        <!-- Total Stats Box -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="#1E293B"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TOTAL PASSENGER STATS"
+                android:textColor="#94A3B8"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/tvTotalBookedStats"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="@font/roboto_bold"
+                android:text="1 / 40 Seats Filled"
+                android:textColor="#F59E0B"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Action Buttons -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnViewManifestAlert"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="16dp"
+            android:fontFamily="@font/roboto_bold"
+            android:text="📋  VIEW PASSENGER MANIFEST"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            app:backgroundTint="#10B981"
+            app:cornerRadius="10dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDismissNewBooking"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/roboto_bold"
+            android:text="OK"
+            android:textColor="#94A3B8"
+            android:textSize="12sp"
+            app:backgroundTint="#1E293B"
+            app:cornerRadius="10dp" />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

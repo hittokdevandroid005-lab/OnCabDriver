@@ -262,7 +262,8 @@
                 android:focusable="false"
                 android:clickable="true"
                 android:inputType="none"
-                android:maxLines="1"/>
+                android:maxLines="1"
+                />
 
         </LinearLayout>
     </ScrollView>

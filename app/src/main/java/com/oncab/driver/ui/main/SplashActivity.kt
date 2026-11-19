@@ -21,13 +21,11 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import com.google.firebase.messaging.FirebaseMessaging
-import com.oncab.driver.Auth.OtpVerificationActivity
 import com.oncab.driver.Classes.AppUpdateHelper
 import com.oncab.driver.Network.ApiClient
 import com.oncab.driver.Network.Urls
@@ -43,13 +41,11 @@ class SplashActivity : BaseActivity() {
     private lateinit var appUpdateHelper: AppUpdateHelper
 
     private val updateLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+        ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode != RESULT_OK) {
-            // If immediate update is cancelled or fails, we don't proceed.
-            // We force the update check again or exit to ensure they can't bypass it.
-            android.util.Log.e("UPDATE", "Mandatory update cancelled or failed.")
-            finish() 
+            Log.e("UPDATE", "Mandatory update cancelled or failed.")
+            proceedToNextActivity()
         }
     }
 
@@ -58,29 +54,11 @@ class SplashActivity : BaseActivity() {
     ) { permissions ->
         val fineLocationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseLocationGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        val foregroundLocationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions[Manifest.permission.FOREGROUND_SERVICE_LOCATION] ?: false
-        } else {
-            true
-        }
 
-        if ((fineLocationGranted || coarseLocationGranted) && foregroundLocationGranted) {
-            // Location granted, check for background location if needed
-            checkBackgroundLocationPermission()
-        } else {
-            Toast.makeText(this, "Location permission is required for the app to function.", Toast.LENGTH_LONG).show()
-            finish()
-        }
-    }
-
-    private val backgroundLocationLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
+        if (fineLocationGranted || coarseLocationGranted) {
             proceedToNextActivity()
         } else {
-            // Background location is highly recommended for drivers but technically foreground location is enough for simple tracking
-            // We'll proceed but maybe warn them
+            Toast.makeText(this, "Location permission is recommended for live route tracking.", Toast.LENGTH_SHORT).show()
             proceedToNextActivity()
         }
     }
@@ -95,12 +73,11 @@ class SplashActivity : BaseActivity() {
         val version = com.oncab.driver.BuildConfig.VERSION_NAME
         tvVersion.text = "App Version $version"
 
-        // Environment Indicator Logic (Dot color only)
         val serverUrl = com.oncab.driver.BuildConfig.SERVER_URL
         if (serverUrl.contains("control", ignoreCase = true)) {
-            viewStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4CAF50")) // Green for LIVE
+            viewStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4CAF50"))
         } else {
-            viewStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#FF9800")) // Orange for TESTING
+            viewStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#FF9800"))
         }
 
         val ivGif = findViewById<android.widget.ImageView>(R.id.ivGif)
@@ -116,9 +93,7 @@ class SplashActivity : BaseActivity() {
         val driverId = prefsManager.driverId
 
         if (isLogin && driverId.isNotEmpty() && sessionManager.isLoggedIn()) {
-
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-
                 if (!task.isSuccessful) {
                     Log.e("FCM", "Unable to get FCM Token", task.exception)
                     return@addOnCompleteListener
@@ -126,47 +101,18 @@ class SplashActivity : BaseActivity() {
 
                 val fcmToken = task.result ?: return@addOnCompleteListener
 
-                // Save latest token locally
                 sharedPreferences.edit()
                     .putString("fcm_token", fcmToken)
                     .putString("device_id", fcmToken)
                     .apply()
 
                 Log.d("FCM_TOKEN", fcmToken)
-
-                // Update server every app launch using the full profile update params
                 syncTokenToDatabase(driverId, fcmToken)
             }
-
         }
 
-//        FirebaseMessaging.getInstance().token
-//            .addOnCompleteListener { task ->
-//                if (!task.isSuccessful) {
-//                    Log.e("SPLASH_FCM", "Fetching FCM registration token failed", task.exception)
-//                    return@addOnCompleteListener
-//                }
-//                token = task.result
-//                Log.d("SPLASH_FCM", "FCM Token: $token")
-//                token?.let {
-//                    sharedPreferences.edit()
-//                        .putString("fcm_token", it)
-//                        .putString("device_id", it)
-//                        .apply()
-//
-//                    // If user is already logged in, sync the token to the database immediately
-//                    val isLogin = sharedPreferences.getString("isLogin", "")
-//                    val driverId = sharedPreferences.getString("driver_id", "") ?: ""
-//                    if ((isLogin == "Yes" || isLogin == "1") && driverId.isNotEmpty()) {
-//                        syncTokenToDatabase(driverId, it)
-//                    }
-//                }
-//            }
-
         appUpdateHelper = AppUpdateHelper(this)
-        // Set forceUpdate = true to enable 'IMMEDIATE' flow (blocks app usage until updated)
         appUpdateHelper.checkForUpdate(updateLauncher, forceUpdate = true) {
-            // This block runs if NO update is available
             Handler(Looper.getMainLooper()).postDelayed({
                 checkAndRequestPermissions()
             }, 1000)
@@ -196,7 +142,6 @@ class SplashActivity : BaseActivity() {
         val driverId = prefsManager.driverId
         val vehicleTypeId = prefsManager.vehicleTypeId
 
-        // 1. Check Shuttle Bus Driver Mode
         val isShuttle = appMode == "shuttle" || vehicleTypeId == "6" || busToken.isNotEmpty()
         val hasShuttleId = busDriverId.isNotEmpty() || (vehicleTypeId == "6" && driverId.isNotEmpty())
 
@@ -204,7 +149,6 @@ class SplashActivity : BaseActivity() {
             return "shuttle"
         }
 
-        // 2. Check Cab Driver Mode
         val hasCabId = driverId.isNotEmpty() && driverId != "null" && driverId != "0"
         if ((isLogin || appMode == "cab") && hasCabId && !isShuttle) {
             return "cab"
@@ -220,7 +164,6 @@ class SplashActivity : BaseActivity() {
     private fun checkAndRequestPermissions() {
         val mode = getLoggedInMode()
 
-        // If not logged in, proceed to login/landing first. 
         if (mode == null) {
             proceedToNextActivity()
             return
@@ -230,7 +173,6 @@ class SplashActivity : BaseActivity() {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.FOREGROUND_SERVICE_LOCATION)
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -242,43 +184,8 @@ class SplashActivity : BaseActivity() {
         if (missingPermissions.isNotEmpty()) {
             requestPermissionLauncher.launch(missingPermissions.toTypedArray())
         } else {
-            checkBackgroundLocationPermission()
-        }
-    }
-
-
-    private fun checkBackgroundLocationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                showBackgroundLocationExplanation()
-            } else {
-                proceedToNextActivity()
-            }
-        } else {
             proceedToNextActivity()
         }
-    }
-
-    private fun showBackgroundLocationExplanation() {
-        val layoutView = layoutInflater.inflate(R.layout.dialog_background_location, null)
-        val dialog = AlertDialog.Builder(this).apply {
-            setView(layoutView)
-            setCancelable(false)
-        }.create()
-
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-
-        layoutView.findViewById<android.widget.Button>(R.id.btnPositive).setOnClickListener {
-            dialog.dismiss()
-            backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        }
-
-        layoutView.findViewById<android.widget.Button>(R.id.btnNegative).setOnClickListener {
-            dialog.dismiss()
-            proceedToNextActivity()
-        }
-
-        dialog.show()
     }
 
     private fun syncTokenToDatabase(driverId: String, newToken: String) {
@@ -299,20 +206,16 @@ class SplashActivity : BaseActivity() {
             params["car_type_id"] = carTypeId
         }
 
-        // Use lifecycleScope to sync the token without blocking the splash screen
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // 1. Use the dedicated update-device-id API (Requested by user)
                 val updateResponse = ApiClient.apiService.updateDeviceId(driverId, newToken)
                 if (updateResponse.isSuccessful) {
                     Log.d("SPLASH_SYNC", "update-device-id SUCCESS for ID: $driverId")
                 }
 
-                // 2. Update Profile (Standard)
                 ApiClient.apiService.postForm(Urls.driverupdateprofile, params)
                 Log.d("SPLASH_SYNC", "Profile update called for ID: $driverId")
 
-                // 3. Call Driver Login (Fallback sync)
                 if (phone.isNotEmpty()) {
                     val loginParams = mapOf(
                         "mobile" to phone,
@@ -339,7 +242,6 @@ class SplashActivity : BaseActivity() {
             prefsManager.remove("pending_registration_activity")
             sharedPreferences.edit().remove("pending_registration_activity").commit()
 
-            // 1. SHUTTLE DRIVER LOGGED IN -> Open Shuttle Dashboard (BusActivity)
             if (mode == "shuttle") {
                 sharedPreferences.edit().putString("app_mode", "shuttle").putString("vehicle_type_id", "6").commit()
                 val busDriverId = sharedPreferences.getString("bus_driver_id", "") ?: prefsManager.driverId
@@ -353,7 +255,6 @@ class SplashActivity : BaseActivity() {
                 return
             }
 
-            // 2. CAB DRIVER LOGGED IN -> Open Cab Dashboard (Dashboard / HomeFragment)
             if (mode == "cab") {
                 sharedPreferences.edit().putString("app_mode", "cab").commit()
                 val driverId = prefsManager.driverId
@@ -365,10 +266,7 @@ class SplashActivity : BaseActivity() {
             }
         }
 
-        // NOT LOGGED IN OR SESSION EXPIRED
         val pendingActivityName = sharedPreferences.getString("pending_registration_activity", "")
-
-        // SECURITY: Only resume registration if they haven't finished it yet (isLogin is false)
         val isLogin = prefsManager.isLogin
         if (!isLogin && !pendingActivityName.isNullOrEmpty()) {
             try {
@@ -389,13 +287,7 @@ class SplashActivity : BaseActivity() {
         finish()
     }
 
-    private suspend fun validateSessionOnStartup(sessionManager: com.oncab.driver.Classes.SessionManager, sessionId: String): Boolean {
-        // Disabled per user request (driver-validate-session commented out)
-        return true
-    }
-
     private fun continueNavigationAfterSessionCheck(prefsManager: com.oncab.driver.Classes.PrefsManager, vehicleTypeId: String, driverId: String) {
-        // Check for active order even if local prefs are empty (Recovery from Clear Data)
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val response = ApiClient.apiService.postForm(Urls.drivercurrentorderstatus, mapOf("driver_id" to driverId))
@@ -431,7 +323,6 @@ class SplashActivity : BaseActivity() {
                         }
                     }
 
-                    // Normal flow if no active ride found
                     navigateToDashboard(vehicleTypeId)
                 }
             } catch (e: Exception) {

@@ -118,7 +118,7 @@ class ShuttleDashboardFragment : Fragment() {
             // 2. My Assignments
             try {
                 val myAssignmentsRes = BusApiClient.apiService.getMyAssignments(
-                    params = mapOf("assignment_date" to dateToday())
+                    params = emptyMap()
                 )
                 myAssignments = parseArrayResponse(myAssignmentsRes)
             } catch (e: Exception) {
@@ -213,15 +213,64 @@ class ShuttleDashboardFragment : Fragment() {
 
     private fun filterTripsByTab(all: JSONArray, tab: String): JSONArray {
         val res = JSONArray()
+        val today = dateToday()
+        val tripList = mutableListOf<JSONObject>()
+
         for (i in 0 until all.length()) {
             val it = all.optJSONObject(i) ?: continue
             val status = it.optString("status", "").lowercase()
+            val tripDate = it.optString("trip_date", it.optString("assignment_date", today))
+
             when (tab) {
-                "past" -> if (status.contains("completed")) res.put(it)
-                "cancelled" -> if (status.contains("cancel")) res.put(it)
-                else -> if (!status.contains("completed") && !status.contains("cancel")) res.put(it)
+                "past" -> {
+                    if (status.contains("completed") || (tripDate < today && !status.contains("active") && !status.contains("started"))) {
+                        tripList.add(it)
+                    }
+                }
+                "cancelled" -> {
+                    if (status.contains("cancel") || status.contains("decline")) {
+                        tripList.add(it)
+                    }
+                }
+                else -> { // "upcoming" or default
+                    // Include today's active/scheduled trips AND future trips that are not completed or cancelled
+                    if (!status.contains("completed") && !status.contains("cancel") && !status.contains("decline")) {
+                        if (tripDate >= today) {
+                            tripList.add(it)
+                        }
+                    }
+                }
             }
         }
+
+        // Sort upcoming trips: active/started trips first, then by trip_date and departure_time
+        if (tab == "upcoming") {
+            tripList.sortWith { a, b ->
+                val statusA = a.optString("status", "").lowercase()
+                val statusB = b.optString("status", "").lowercase()
+                val isActiveA = statusA.contains("active") || statusA.contains("started")
+                val isActiveB = statusB.contains("active") || statusB.contains("started")
+
+                if (isActiveA && !isActiveB) -1
+                else if (!isActiveA && isActiveB) 1
+                else {
+                    val dateA = a.optString("trip_date", a.optString("assignment_date", today))
+                    val dateB = b.optString("trip_date", b.optString("assignment_date", today))
+                    if (dateA != dateB) {
+                        dateA.compareTo(dateB)
+                    } else {
+                        val timeA = a.optString("departure_time", a.optString("reporting_time", "00:00:00"))
+                        val timeB = b.optString("departure_time", b.optString("reporting_time", "00:00:00"))
+                        timeA.compareTo(timeB)
+                    }
+                }
+            }
+        }
+
+        for (item in tripList) {
+            res.put(item)
+        }
+
         return res
     }
 
@@ -269,9 +318,9 @@ class ShuttleDashboardFragment : Fragment() {
         val departureTime = item.optString("departure_time", item.optString("reporting_time", "08:00 AM"))
         val status = item.optString("status", "Scheduled").trim()
         val summary = item.optJSONObject("summary")
-        val capacity = summary?.optInt("total_capacity", 40) ?: 40
-        val booked = summary?.optInt("total_bookings", summary.optInt("total_booked_seats", 0)) ?: 0
-        val boarded = summary?.optInt("boarded_passengers", 0) ?: 0
+        val capacity = extractSeatCapacity(item)
+        val booked = summary?.optInt("total_bookings", summary.optInt("total_booked_seats", 0)) ?: item.optInt("total_bookings", 0)
+        val boarded = summary?.optInt("boarded_passengers", 0) ?: item.optInt("boarded_passengers", 0)
         val vehicleObj = item.optJSONObject("vehicle")
         val vehicle = vehicleObj?.optString("vehicle_number", vehicleObj.optString("registration_number", "Bus")) ?: "Bus"
 
@@ -320,12 +369,63 @@ class ShuttleDashboardFragment : Fragment() {
                 })
 
                 // Subtitle
-                addView(TextView(context).apply {
-                    text = "$scheduleCode • Vehicle: $vehicle"
+
+                val tripDate = item.optString(
+                    "trip_date",
+                    item.optString("assignment_date", dateToday())
+                )
+
+// Main horizontal row
+                val detailsRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dpToPx(6f).toInt(), 0, 0)
+                }
+
+// Schedule code on the left
+                val scheduleView = TextView(context).apply {
+                    text = scheduleCode
                     setTextColor(Color.parseColor("#64748B"))
                     textSize = 12f
-                    setPadding(0, dpToPx(4f).toInt(), 0, 0)
+                    maxLines = 1
+                }
+
+                detailsRow.addView(
+                    scheduleView,
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+// Date badge on the right
+                val dateBadge = TextView(context).apply {
+                    text = "▣  $tripDate"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#166534"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+
+                    setPadding(
+                        dpToPx(10f).toInt(),
+                        dpToPx(6f).toInt(),
+                        dpToPx(10f).toInt(),
+                        dpToPx(6f).toInt()
+                    )
+
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.parseColor("#DCFCE7"))
+                        cornerRadius = dpToPx(8f)
+                    }
+                }
+
+                detailsRow.addView(dateBadge)
+                addView(detailsRow)
+
+// Vehicle information below
+                addView(TextView(context).apply {
+                    text = "Vehicle: $vehicle"
+                    setTextColor(Color.parseColor("#475569"))
+                    textSize = 12f
+                    setPadding(0, dpToPx(3f).toInt(), 0, 0)
                 })
+
 
                 // Trip Metrics
                 addView(LinearLayout(context).apply {
@@ -334,7 +434,25 @@ class ShuttleDashboardFragment : Fragment() {
 
                     addView(createMetricBox("Departure", departureTime, 1f))
                     addView(createMetricBox("Boarded / Booked", "$boarded / $booked", 1f))
-                    addView(createMetricBox("Capacity", "$capacity seats", 1f))
+                    addView(createMetricBox("Capacity", "$capacity seats", 1f) { tvCapacity ->
+                        if (tripId.isNotEmpty()) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                                try {
+                                    val tripRes = BusApiClient.apiService.getTripById(tripId)
+                                    if (tripRes.isSuccessful) {
+                                        val bodyStr = tripRes.body()?.string() ?: "{}"
+                                        val data = JSONObject(bodyStr).optJSONObject("data") ?: JSONObject(bodyStr)
+                                        val realCapacity = extractSeatCapacity(data)
+                                        if (realCapacity > 0) {
+                                            withContext(Dispatchers.Main) {
+                                                tvCapacity.text = "$realCapacity seats"
+                                            }
+                                        }
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    })
                 })
 
                 // Actions
@@ -397,7 +515,7 @@ class ShuttleDashboardFragment : Fragment() {
         }
     }
 
-    private fun createMetricBox(label: String, value: String, weight: Float): LinearLayout {
+    private fun createMetricBox(label: String, value: String, weight: Float, valueTvCallback: ((TextView) -> Unit)? = null): LinearLayout {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
@@ -408,14 +526,68 @@ class ShuttleDashboardFragment : Fragment() {
                 textSize = 11f
             })
 
-            addView(TextView(context).apply {
+            val valTv = TextView(context).apply {
                 text = value
                 setTextColor(Color.parseColor("#0F172A"))
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dpToPx(2f).toInt(), 0, 0)
-            })
+            }
+            addView(valTv)
+            valueTvCallback?.invoke(valTv)
         }
+    }
+
+    private fun extractSeatCapacity(item: JSONObject?): Int {
+        if (item == null) return 40
+
+        val topKeys = listOf(
+            "seat_capacity", "total_capacity", "capacity", "total_seats",
+            "seats_count", "seats", "bus_capacity", "max_capacity", "vehicle_capacity"
+        )
+        for (k in topKeys) {
+            val v = item.optInt(k, 0)
+            if (v > 0) return v
+        }
+
+        val summary = item.optJSONObject("summary") ?: item.optJSONObject("stats")
+        if (summary != null) {
+            for (k in topKeys) {
+                val v = summary.optInt(k, 0)
+                if (v > 0) return v
+            }
+        }
+
+        val vehicle = item.optJSONObject("vehicle")
+        if (vehicle != null) {
+            for (k in topKeys) {
+                val v = vehicle.optInt(k, 0)
+                if (v > 0) return v
+            }
+            val busType = vehicle.optJSONObject("bus_type")
+            if (busType != null) {
+                for (k in topKeys) {
+                    val v = busType.optInt(k, 0)
+                    if (v > 0) return v
+                }
+            }
+        }
+
+        val schedule = item.optJSONObject("schedule") ?: item.optJSONObject("route")
+        if (schedule != null) {
+            for (k in topKeys) {
+                val v = schedule.optInt(k, 0)
+                if (v > 0) return v
+            }
+        }
+
+        val available = item.optInt("available_seats", 0)
+        val bookings = item.optInt("total_bookings", 0)
+        if (available > 0 && bookings > 0) {
+            return available + bookings
+        }
+
+        return 40
     }
 
     private fun startTrip(tripId: String) {

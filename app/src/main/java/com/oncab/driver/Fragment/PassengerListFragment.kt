@@ -360,6 +360,37 @@ class PassengerListFragment : Fragment() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dpToPx(16f).toInt(), dpToPx(12f).toInt(), dpToPx(16f).toInt(), dpToPx(12f).toInt())
 
+                val originStopName = parseStopName(item, "origin_stop").ifEmpty {
+                    item.optString("pickup_stop", item.optString("source_stop", ""))
+                }
+                val destinationStopName = parseStopName(item, "destination_stop").ifEmpty {
+                    item.optString("drop_stop", "")
+                }
+
+                // 1. TOP HIGHLIGHTED PICKUP ROUTE HEADER (Above Passenger Name)
+                if (originStopName.isNotBlank()) {
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, 0, 0, dpToPx(4f).toInt())
+
+                        addView(TextView(context).apply {
+                            text = "🟢 PICKUP: "
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 11f
+                            typeface = Typeface.DEFAULT_BOLD
+                        })
+
+                        addView(TextView(context).apply {
+                            text = originStopName
+                            setTextColor(Color.parseColor("#FFFAFA"))
+                            textSize = 16f
+                            typeface = Typeface.DEFAULT_BOLD
+                        })
+                    })
+                }
+
+                // 2. PASSENGER NAME & BOARDING STATUS ROW
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -449,13 +480,40 @@ class PassengerListFragment : Fragment() {
                     addView(callContainer)
                 })
 
-                // show route stops if available
-                if (originStop.isNotBlank() || destinationStop.isNotBlank()) {
-                    addView(TextView(context).apply {
-                        text = "From: ${originStop.ifEmpty { "-" }}  •  To: ${destinationStop.ifEmpty { "-" }}"
-                        setTextColor(Color.parseColor("#78909C"))
-                        textSize = 12f
+                // Show From (Pickup) and To (Drop) with "From" highlighted in bright green (#10B981)
+                if (originStopName.isNotBlank() || destinationStopName.isNotBlank()) {
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, dpToPx(6f).toInt(), 0, 0)
+
+                        addView(TextView(context).apply {
+                            text = "From: "
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 12f
+                        })
+
+                        addView(TextView(context).apply {
+                            text = originStopName.ifEmpty { "Source Stoppage" }
+                            setTextColor(Color.parseColor("#10B981"))
+                            textSize = 10f
+                            typeface = Typeface.DEFAULT_BOLD
+                        })
+
+                        if (destinationStopName.isNotBlank()) {
+                            addView(TextView(context).apply {
+                                text = "  •  To: "
+                                setTextColor(Color.parseColor("#94A3B8"))
+                                textSize = 12f
+                            })
+
+                            addView(TextView(context).apply {
+                                text = destinationStopName
+                                setTextColor(Color.parseColor("#EF4444"))
+                                textSize = 10f
+                                typeface = Typeface.DEFAULT_BOLD
+                            })
+                        }
                     })
                 }
 
@@ -565,6 +623,21 @@ class PassengerListFragment : Fragment() {
             }
         }
         return if (raw.isNotBlank()) raw else item.optString("passenger_mobile_masked", "")
+    }
+
+    private fun parseStopName(item: JSONObject, key: String): String {
+        val opt = item.opt(key) ?: return ""
+        if (opt is JSONObject) {
+            return opt.optString("stop_name", opt.optString("name", ""))
+        }
+        val str = opt.toString().trim()
+        if (str.startsWith("{")) {
+            try {
+                val json = JSONObject(str)
+                return json.optString("stop_name", json.optString("name", ""))
+            } catch (_: Exception) {}
+        }
+        return str
     }
 
     private fun formatSeats(seatStr: String?): String {

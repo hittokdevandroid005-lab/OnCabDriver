@@ -592,6 +592,8 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
             }
         }
 
+        try { binding.swipeOnline.setLoading(true) } catch (_: Exception) {}
+
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val response = ApiClient.apiService.postForm(Urls.drivercheckingcheckout, params)
@@ -710,16 +712,8 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                                     is org.json.JSONArray -> if (dataRaw.length() > 0) dataRaw.optJSONObject(0) else null
                                     else -> null
                                 }
-                                val serverStatus = innerObj?.optString("status")?.takeIf { it.isNotEmpty() }
-                                    ?: innerObj?.optString("online_status")?.takeIf { it.isNotEmpty() }
-                                    ?: jsonObject.optString("driver_status")?.takeIf { it.isNotEmpty() }
-                                    ?: jsonObject.optString("online_status")?.takeIf { it.isNotEmpty() }
-                                    ?: jsonObject.optString("message")
 
-                                android.util.Log.e("DRIVER_DIAGNOSTICS", "Server says driver status is: $serverStatus")
-
-                                val isServerOnline = serverStatus.equals("Online", ignoreCase = true) ||
-                                        serverStatus.contains("Online", ignoreCase = true)
+                                val isServerOnline = isStatusOnline(jsonObject, innerObj)
 
                                 checkingStatus = if (isServerOnline) "You are Online" else "You are Offline"
                                 updateStatusUI(checkingStatus)
@@ -727,9 +721,11 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                                 (activity as? Dashboard)?.updateScreenStayAlive()
                             } else {
                                 android.util.Log.e("DRIVER_DIAGNOSTICS", "DriverStatus API returned non-200: $status")
+                                updateStatusUI(checkingStatus)
                             }
                         } catch (e: JSONException) { 
                             android.util.Log.e("DRIVER_DIAGNOSTICS", "DriverStatus JSON Error: ${e.message}")
+                            updateStatusUI(checkingStatus)
                         }
                     }
                 }
@@ -737,11 +733,43 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
                 withContext(Dispatchers.Main) {
                     if (_binding != null) {
                         android.util.Log.e("DRIVER_DIAGNOSTICS", "DriverStatus Network Error: ${e.message}")
-                        Toast.makeText(context, "Status check error", Toast.LENGTH_SHORT).show()
+                        updateStatusUI(checkingStatus)
                     }
                 }
             }
         }
+    }
+
+    private fun isStatusOnline(jsonObject: JSONObject, innerObj: JSONObject?): Boolean {
+        if (innerObj != null) {
+            val keys = arrayOf("duty_status", "checkin_status", "online_status", "driver_status", "status", "is_online", "state")
+            for (k in keys) {
+                if (innerObj.has(k)) {
+                    val valStr = innerObj.optString(k).trim().lowercase()
+                    if (valStr == "1" || valStr == "true" || valStr == "online" || valStr == "checkin" || valStr == "you are online") {
+                        return true
+                    }
+                    if (valStr == "0" || valStr == "false" || valStr == "offline" || valStr == "checkout" || valStr == "you are offline") {
+                        return false
+                    }
+                }
+            }
+        }
+
+        val rootKeys = arrayOf("duty_status", "checkin_status", "online_status", "driver_status", "is_online")
+        for (k in rootKeys) {
+            if (jsonObject.has(k)) {
+                val valStr = jsonObject.optString(k).trim().lowercase()
+                if (valStr == "1" || valStr == "true" || valStr == "online" || valStr == "checkin" || valStr == "you are online") {
+                    return true
+                }
+                if (valStr == "0" || valStr == "false" || valStr == "offline" || valStr == "checkout" || valStr == "you are offline") {
+                    return false
+                }
+            }
+        }
+
+        return sharedPreferences.getString("online_status", "You are Offline") == "You are Online"
     }
 
     private fun driverApproval(forceRefresh: Boolean = false) {
@@ -1689,8 +1717,121 @@ class HomeFragment : Fragment(), OnMapReadyCallback, GoogleMap.OnMapLongClickLis
         fetchDriverStats()
     }
 
+    private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == "online_status") {
+            val newStatus = prefs.getString("online_status", "You are Offline") ?: "You are Offline"
+            if (checkingStatus != newStatus) {
+                checkingStatus = newStatus
+                activity?.runOnUiThread {
+                    if (_binding != null) {
+                        updateStatusUI(checkingStatus)
+                    }
+                }
+            }
+        }
+    }
+
+    private var gpsWarningDialog: AlertDialog? = null
+    private var networkWarningDialog: AlertDialog? = null
+
+    private fun checkGpsAndNetworkAlerts() {
+        if (_binding == null || context == null) return
+        val isOnline = checkingStatus == "You are Online" || sharedPreferences.getString("online_status", "") == "You are Online"
+
+        if (!isOnline) {
+            gpsWarningDialog?.dismiss()
+            networkWarningDialog?.dismiss()
+            return
+        }
+
+        val lm = requireContext().getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val isGpsOn = lm?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ?: false
+
+        if (!isGpsOn) {
+            showGpsOffDialog()
+            return
+        } else {
+            gpsWarningDialog?.dismiss()
+        }
+
+        val cm = requireContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val activeNet = cm?.activeNetwork
+        val caps = cm?.getNetworkCapabilities(activeNet)
+        val hasInternet = caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+
+        if (!hasInternet) {
+            showNetworkOffDialog()
+        } else {
+            networkWarningDialog?.dismiss()
+        }
+    }
+
+    private fun showGpsOffDialog() {
+        if (!isAdded || context == null) return
+        if (gpsWarningDialog?.isShowing == true) return
+
+        val view = layoutInflater.inflate(R.layout.dialog_gps_alert, null, false)
+        val btnEnable = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnEnableGps)
+
+        gpsWarningDialog = AlertDialog.Builder(requireContext())
+            .setView(view)
+            .setCancelable(false)
+            .create()
+
+        gpsWarningDialog?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnEnable?.setOnClickListener {
+            gpsWarningDialog?.dismiss()
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            } catch (_: Exception) {}
+        }
+
+        gpsWarningDialog?.show()
+    }
+
+    private fun showNetworkOffDialog() {
+        if (!isAdded || context == null) return
+        if (networkWarningDialog?.isShowing == true) return
+
+        val view = layoutInflater.inflate(R.layout.dialog_network_alert, null, false)
+        val btnCheck = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCheckNetwork)
+
+        networkWarningDialog = AlertDialog.Builder(requireContext())
+            .setView(view)
+            .setCancelable(true)
+            .create()
+
+        networkWarningDialog?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnCheck?.setOnClickListener {
+            networkWarningDialog?.dismiss()
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+            } catch (_: Exception) {}
+        }
+
+        networkWarningDialog?.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            sharedPreferences.registerOnSharedPreferenceChangeListener(preferenceChangeListener)
+            val savedStatus = sharedPreferences.getString("online_status", "You are Offline") ?: "You are Offline"
+            if (checkingStatus != savedStatus) {
+                checkingStatus = savedStatus
+                updateStatusUI(savedStatus)
+            }
+            checkGpsAndNetworkAlerts()
+        } catch (_: Exception) {}
+    }
+
     override fun onPause() {
         super.onPause()
+        try {
+            sharedPreferences.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
+        } catch (_: Exception) {}
         fusedLocationProviderClient?.removeLocationUpdates(locationCallback)
     }
 

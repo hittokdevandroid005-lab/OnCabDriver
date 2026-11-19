@@ -8,19 +8,22 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
-import androidx.core.content.ContextCompat
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
 import com.oncab.driver.Network.BusApiClient
+import com.oncab.driver.R
 import com.oncab.driver.databinding.FragmentBusHomeBinding
 import com.oncab.driver.ui.main.BusActivity
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,19 @@ class BusHomeFragment : Fragment() {
 
     private var homePollHandler: android.os.Handler? = null
     private var homePollRunnable: Runnable? = null
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val fine = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
+        val coarse = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
+        if (fine || coarse) {
+            toggleDriverOnlineState(true)
+        } else {
+            Toast.makeText(context, "Location permission is required to go Online.", Toast.LENGTH_LONG).show()
+            setupDiagnosticsPills()
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -63,58 +79,196 @@ class BusHomeFragment : Fragment() {
         // Refresh handlers
         binding.btnRefreshAssignments.setOnClickListener {
             binding.pbRefreshAssignments.visibility = View.VISIBLE
+            syncProfileDutyStatusFromServer()
             loadShuttleData()
         }
 
         binding.swipeRefreshHome.setOnRefreshListener {
+            syncProfileDutyStatusFromServer()
             loadShuttleData()
         }
 
+        syncProfileDutyStatusFromServer()
         loadShuttleData()
         startHomePolling()
         setupDiagnosticsPills()
-        ensureShuttleLocationService()
+
+        // Show onboarding guide modal if driver is currently Offline
+        showDriverOnboardingGuideModal()
     }
 
     override fun onResume() {
         super.onResume()
+        syncProfileDutyStatusFromServer()
         setupDiagnosticsPills()
-        ensureShuttleLocationService()
+    }
+
+    private fun syncProfileDutyStatusFromServer() {
+        val token = getBusToken()
+        if (token.isEmpty()) return
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val response = BusApiClient.apiService.getProfile()
+                if (response.isSuccessful) {
+                    val bodyStr = response.body()?.string() ?: "{}"
+                    val root = JSONObject(bodyStr)
+                    val data = root.optJSONObject("data") ?: JSONObject()
+                    val serverStatus = data.optString("duty_status", data.optString("online_status", "Offline"))
+
+                    val isServerOnline = serverStatus.equals("Online", ignoreCase = true) || serverStatus.equals("on_duty", ignoreCase = true)
+                    withContext(Dispatchers.Main) {
+                        if (_binding != null && context != null) {
+                            val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+                            val statusText = if (isServerOnline) "You are Online" else "You are Offline"
+                            prefs.edit().putString("online_status", statusText).apply()
+
+                            if (isServerOnline) {
+                                ensureShuttleLocationService()
+                                activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            } else {
+                                activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                try {
+                                    val serviceIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
+                                        action = com.oncab.driver.Classes.AppData.ACTION_STOP_LOCATION_SERVICE
+                                    }
+                                    requireContext().startService(serviceIntent)
+                                } catch (_: Exception) {}
+                            }
+                            setupDiagnosticsPills()
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun showDriverOnboardingGuideModal() {
+        val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+        val isOnline = prefs.getString("online_status", "") == "You are Online"
+
+        if (!isOnline) {
+            try {
+                val dialogView = LayoutInflater.from(ctx).inflate(R.layout.dialog_shuttle_onboarding_guide, null)
+                val dialog = android.app.AlertDialog.Builder(ctx)
+                    .setView(dialogView)
+                    .setCancelable(true)
+                    .create()
+
+                dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+                dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnGoOnlineModal)?.setOnClickListener {
+                    dialog.dismiss()
+                    toggleDriverOnlineState(true)
+                }
+
+                dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRemainOfflineModal)?.setOnClickListener {
+                    dialog.dismiss()
+                }
+
+                dialog.show()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun toggleDriverOnlineState(goOnline: Boolean) {
+        val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+
+        if (goOnline) {
+            // Check GPS hardware state
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+            val isGpsOn = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+
+            if (!isGpsOn) {
+                Toast.makeText(ctx, "GPS is OFF. Please turn ON GPS to go Online.", Toast.LENGTH_LONG).show()
+                try {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {}
+                setupDiagnosticsPills()
+                return
+            }
+
+            // Check location permissions
+            if (!hasForegroundLocationPermission()) {
+                val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                locationPermissionLauncher.launch(perms.toTypedArray())
+                return
+            }
+
+            prefs.edit().putString("online_status", "You are Online").apply()
+            ensureShuttleLocationService()
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Online"))
+                    withContext(Dispatchers.Main) {
+                        if (response.isSuccessful) {
+                            Toast.makeText(context, "🟢 Duty Status: ONLINE", Toast.LENGTH_SHORT).show()
+                        }
+                        setupDiagnosticsPills()
+                        loadShuttleData()
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        setupDiagnosticsPills()
+                    }
+                }
+            }
+        } else {
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Offline"))
+                    withContext(Dispatchers.Main) {
+                        prefs.edit().putString("online_status", "You are Offline").apply()
+                        activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        try {
+                            val serviceIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
+                                action = com.oncab.driver.Classes.AppData.ACTION_STOP_LOCATION_SERVICE
+                            }
+                            requireContext().startService(serviceIntent)
+                        } catch (_: Exception) {}
+                        Toast.makeText(context, "🔴 Duty Status: OFFLINE", Toast.LENGTH_SHORT).show()
+                        setupDiagnosticsPills()
+                        loadShuttleData()
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        setupDiagnosticsPills()
+                    }
+                }
+            }
+        }
     }
 
     private fun hasForegroundLocationPermission(): Boolean {
-        val hasLocationPermission = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return hasLocationPermission &&
-                ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        }
-
-        return hasLocationPermission
+        val ctx = context ?: return false
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun ensureShuttleLocationService() {
         try {
             val context = context ?: return
-            if (!hasForegroundLocationPermission()) {
-                Toast.makeText(context, "Location permission is required for shuttle tracking.", Toast.LENGTH_LONG).show()
-                return
-            }
+            val prefs = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+            val isOnline = prefs.getString("online_status", "") == "You are Online"
 
-            val prefsEdit = context.getSharedPreferences("loginPref", Context.MODE_PRIVATE).edit()
-            prefsEdit.putString("app_mode", "shuttle")
-            prefsEdit.putString("online_status", "You are Online")
-            prefsEdit.putString("vehicle_type_id", "6")
-            prefsEdit.apply()
-
-            val serviceIntent = android.content.Intent(context, com.oncab.driver.Classes.LocationService::class.java).apply {
-                action = com.oncab.driver.Classes.AppData.ACTION_START_LOCATION_SERVICE
-            }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
+            if (isOnline && hasForegroundLocationPermission()) {
+                val serviceIntent = android.content.Intent(context, com.oncab.driver.Classes.LocationService::class.java).apply {
+                    action = com.oncab.driver.Classes.AppData.ACTION_START_LOCATION_SERVICE
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    context.startForegroundService(serviceIntent)
+                } else {
+                    context.startService(serviceIntent)
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -202,7 +356,6 @@ class BusHomeFragment : Fragment() {
                     startActivity(intent)
                 } catch (_: Exception) {}
             } else {
-                // Toggle the floating logo via LocationService (allowed because driver is Online)
                 try {
                     val svcIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
                         action = com.oncab.driver.Classes.AppData.ACTION_TOGGLE_FLOATING_LOGO
@@ -220,12 +373,16 @@ class BusHomeFragment : Fragment() {
             }
         }
 
-        // 3b. Driver Availability Toggle (Active / Offline) - separate control
+        // 3b. Driver Availability Toggle (Active / Offline)
         val tvAvailability = binding.btnAvailabilityToggle.getChildAt(0) as? TextView
         val prefs = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
         val isOnline = prefs.getString("online_status", "") == "You are Online"
         val currentOrderId = prefs.getString("current_order_id", "") ?: ""
         val onTrip = currentOrderId.isNotEmpty()
+
+        if (isOnline) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         fun updateAvailabilityUi(isOnlineLocal: Boolean, onTripLocal: Boolean) {
             if (onTripLocal) {
@@ -250,7 +407,6 @@ class BusHomeFragment : Fragment() {
         updateAvailabilityUi(isOnline, onTrip)
 
         binding.btnAvailabilityToggle.setOnClickListener {
-            // Re-read in case state changed
             val nowOnTrip = prefs.getString("current_order_id", "")?.isNotEmpty() == true
             if (nowOnTrip) {
                 Toast.makeText(context, "Cannot change availability while on a trip", Toast.LENGTH_SHORT).show()
@@ -259,68 +415,7 @@ class BusHomeFragment : Fragment() {
 
             val currentlyOnline = prefs.getString("online_status", "") == "You are Online"
             val goingOnline = !currentlyOnline
-
-            if (goingOnline) {
-                // Mark as online, start location service and notify server
-                prefs.edit().putString("online_status", "You are Online").apply()
-                try {
-                    ensureShuttleLocationService()
-                } catch (e: Exception) { /* best-effort */ }
-
-                // Call API to set Online; update prefs only on success
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Online"))
-                        if (response.isSuccessful) {
-                            withContext(Dispatchers.Main) {
-                                prefs.edit().putString("online_status", "You are Online").apply()
-                                updateAvailabilityUi(true, false)
-                                Toast.makeText(context, "Duty Status updated to Online", Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Failed to set Online (HTTP ${response.code()})", Toast.LENGTH_SHORT).show()
-                                updateAvailabilityUi(false, false)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Network error while updating duty status", Toast.LENGTH_SHORT).show()
-                            updateAvailabilityUi(false, false)
-                        }
-                    }
-                }
-            } else {
-                // Mark as offline: call API, then stop services and update prefs on success
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val response = BusApiClient.apiService.updateDutyStatus(mapOf("online_status" to "Offline"))
-                        if (response.isSuccessful) {
-                            withContext(Dispatchers.Main) {
-                                prefs.edit().putString("online_status", "You are Offline").apply()
-                                try {
-                                    val serviceIntent = android.content.Intent(requireContext(), com.oncab.driver.Classes.LocationService::class.java).apply {
-                                        action = com.oncab.driver.Classes.AppData.ACTION_STOP_LOCATION_SERVICE
-                                    }
-                                    requireContext().startService(serviceIntent)
-                                } catch (e: Exception) { /* best-effort */ }
-                                updateAvailabilityUi(false, false)
-                                Toast.makeText(context, "Duty Status updated to Offline", Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Failed to set Offline (HTTP ${response.code()})", Toast.LENGTH_SHORT).show()
-                                updateAvailabilityUi(true, false)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Network error while updating duty status", Toast.LENGTH_SHORT).show()
-                            updateAvailabilityUi(true, false)
-                        }
-                    }
-                }
-            }
+            toggleDriverOnlineState(goingOnline)
         }
     }
 
@@ -365,29 +460,48 @@ class BusHomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             var tripItems = JSONArray()
             var assignmentItems = JSONArray()
+            var scheduleItems = JSONArray()
+
+            val todayDate = dateToday()
 
             try {
-                val tripResponse = BusApiClient.apiService.getAssignedTrips()
+                val tripResponse = BusApiClient.apiService.getAssignedTrips(date = todayDate)
                 tripItems = parseArrayResponse(tripResponse)
             } catch (e: Exception) {
                 e.printStackTrace()
             }
 
             try {
-                val assignmentResponse = BusApiClient.apiService.getMyAssignments()
+                val assignmentResponse = BusApiClient.apiService.getMyAssignments(mapOf("assignment_date" to todayDate))
                 assignmentItems = parseArrayResponse(assignmentResponse)
             } catch (e: Exception) {
                 e.printStackTrace()
             }
 
-            val combinedTrips = mergeTripsAndAssignments(tripItems, assignmentItems)
+            try {
+                val scheduleParams = mapOf(
+                    "assignment_date" to todayDate,
+                    "is_driver" to "true"
+                )
+                val scheduleResponse = BusApiClient.apiService.getAvailableSchedules(scheduleParams)
+                scheduleItems = parseArrayResponse(scheduleResponse)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
 
-            // filter upcoming: exclude completed/cancelled
+            val combinedTrips = mergeTripsAssignmentsAndSchedules(tripItems, assignmentItems, scheduleItems)
+
             val upcoming = JSONArray()
             for (i in 0 until combinedTrips.length()) {
                 val it = combinedTrips.optJSONObject(i) ?: continue
                 val st = it.optString("status", "").lowercase()
                 if (st.contains("completed") || st.contains("cancel")) continue
+
+                val itemDate = it.optString("trip_date", it.optString("assignment_date", "")).trim()
+                if (itemDate.isNotEmpty() && itemDate != todayDate) {
+                    continue
+                }
+
                 upcoming.put(it)
             }
 
@@ -422,7 +536,7 @@ class BusHomeFragment : Fragment() {
         }
     }
 
-    private fun mergeTripsAndAssignments(tripItems: JSONArray, assignmentItems: JSONArray): JSONArray {
+    private fun mergeTripsAssignmentsAndSchedules(tripItems: JSONArray, assignmentItems: JSONArray, scheduleItems: JSONArray): JSONArray {
         val result = JSONArray()
         val seenIds = mutableSetOf<String>()
 
@@ -437,6 +551,16 @@ class BusHomeFragment : Fragment() {
             val item = assignmentItems.optJSONObject(i) ?: continue
             val id = item.optString("trip_id", item.optString("id", ""))
             if (id.isEmpty() || !seenIds.contains(id)) {
+                if (id.isNotEmpty()) seenIds.add(id)
+                result.put(item)
+            }
+        }
+
+        for (i in 0 until scheduleItems.length()) {
+            val item = scheduleItems.optJSONObject(i) ?: continue
+            val id = item.optString("trip_id", item.optString("id", ""))
+            if (id.isEmpty() || !seenIds.contains(id)) {
+                if (id.isNotEmpty()) seenIds.add(id)
                 result.put(item)
             }
         }
@@ -500,17 +624,26 @@ class BusHomeFragment : Fragment() {
     private fun createSpeedShuttleCard(item: JSONObject): MaterialCardView {
         val tripId = item.optString("trip_id", item.optString("id", ""))
         val assignmentId = item.optString("assignment_id", item.optString("id", ""))
-        val routeName = extractRouteName(item)
-        val status = item.optString("status", "Scheduled").trim()
+        val routeObj = item.optJSONObject("route")
+        val routeName = routeObj?.optString("route_name", "")
+            ?: item.optString("route_name", "")
+            .ifEmpty { extractRouteName(item) }
+
         val date = item.optString("trip_date", item.optString("assignment_date", dateToday()))
         val departureTime = formatTime12Hr(item.optString("departure_time", item.optString("reporting_time", "--:--")))
         val scheduleCode = item.optString("schedule_code", "TXDJP$tripId")
 
-        val vehicleObj = item.optJSONObject("vehicle")
-        val vehicleNumber = vehicleObj?.optString("vehicle_number", vehicleObj.optString("registration_number", "WB18M2545")) ?: "WB18M2545"
+        val origin = routeObj?.optString("origin_city", "")
+            ?: item.optString("origin_city", item.optString("source_city", "Source"))
 
-        val origin = item.optString("origin_city", item.optString("source_city", "Source"))
-        val dest = item.optString("destination_city", "Destination")
+        val dest = routeObj?.optString("destination_city", "")
+            ?: item.optString("destination_city", "Destination")
+
+        val busTypeObj = item.optJSONObject("bus_type")
+        val vehicleObj = item.optJSONObject("vehicle")
+        val rawReg = vehicleObj?.optString("vehicle_number", vehicleObj.optString("registration_number", "")) ?: ""
+        val busTypeName = busTypeObj?.optString("name", "") ?: ""
+        val vehicleNumber = if (rawReg.isNotBlank()) rawReg else if (busTypeName.isNotBlank()) busTypeName else "WB18M2545"
 
         return MaterialCardView(requireContext()).apply {
             radius = dpToPx(20f)
@@ -527,7 +660,6 @@ class BusHomeFragment : Fragment() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dpToPx(18f).toInt(), dpToPx(18f).toInt(), dpToPx(18f).toInt(), dpToPx(18f).toInt())
 
-                // Route Label & Reporting Header
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -559,7 +691,6 @@ class BusHomeFragment : Fragment() {
                     })
                 })
 
-                // Route Title & ID
                 addView(TextView(context).apply {
                     text = routeName
                     setTextColor(Color.WHITE)
@@ -574,12 +705,10 @@ class BusHomeFragment : Fragment() {
                     textSize = 12f
                 })
 
-                // Origin -> Destination Timeline
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(0, dpToPx(16f).toInt(), 0, 0)
 
-                    // Origin Row
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
@@ -597,7 +726,6 @@ class BusHomeFragment : Fragment() {
                         })
                     })
 
-                    // Vertical Connector line
                     addView(View(context).apply {
                         layoutParams = LinearLayout.LayoutParams(dpToPx(2f).toInt(), dpToPx(16f).toInt()).apply {
                             marginStart = dpToPx(6f).toInt()
@@ -607,7 +735,6 @@ class BusHomeFragment : Fragment() {
                         setBackgroundColor(Color.parseColor("#475569"))
                     })
 
-                    // Destination Row
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
@@ -626,7 +753,6 @@ class BusHomeFragment : Fragment() {
                     })
                 })
 
-                // Divider Line
                 addView(View(context).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -635,12 +761,10 @@ class BusHomeFragment : Fragment() {
                     setBackgroundColor(Color.parseColor("#334155"))
                 })
 
-                // Metrics Row
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
 
-                    // Vehicle Box
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -658,7 +782,6 @@ class BusHomeFragment : Fragment() {
                         })
                     })
 
-                    // Stops Box
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -676,7 +799,6 @@ class BusHomeFragment : Fragment() {
                         })
                     })
 
-                    // Date Box
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -695,7 +817,6 @@ class BusHomeFragment : Fragment() {
                     })
                 })
 
-                // Large Coral CTA Button: "Start Onboarding ➔"
                 addView(Button(context).apply {
                     text = "Start Onboarding ➔"
                     setTextColor(Color.WHITE)
@@ -708,48 +829,21 @@ class BusHomeFragment : Fragment() {
                         dpToPx(52f).toInt()
                     ).apply { topMargin = dpToPx(18f).toInt() }
                     setOnClickListener {
-                        saveActiveTripPref(tripId, assignmentId, routeName)
-                        val fragment = TripDetailsFragment.newInstance(tripId, assignmentId)
-                        (activity as? BusActivity)?.replaceFragment(fragment)
+                        val prefsLocal = requireContext().getSharedPreferences("loginPref", Context.MODE_PRIVATE)
+                        val isOnlineNow = prefsLocal.getString("online_status", "") == "You are Online"
+
+                        if (!isOnlineNow) {
+                            showDriverOnboardingGuideModal()
+                        } else {
+                            saveActiveTripPref(tripId, assignmentId, routeName)
+                            val fragment = TripDetailsFragment.newInstance(tripId, assignmentId)
+                            (activity as? BusActivity)?.replaceFragment(fragment)
+                        }
                     }
                 })
             }
 
             addView(cardLayout)
-        }
-    }
-
-    private fun showStartTripDialog(tripId: String, assignmentId: String, routeName: String) {
-        android.app.AlertDialog.Builder(requireContext()).apply {
-            setTitle("Start Trip?")
-            setMessage("Are you ready to depart? This will mark the trip as started.")
-            setNegativeButton("CANCEL") { dialog, _ ->
-                dialog.dismiss()
-            }
-            setPositiveButton("CONFIRM") { dialog, _ ->
-                dialog.dismiss()
-                startTripAndNavigate(tripId, assignmentId, routeName)
-            }
-        }.show()
-    }
-
-    private fun startTripAndNavigate(tripId: String, assignmentId: String, routeName: String) {
-        saveActiveTripPref(tripId, assignmentId, routeName)
-        if (tripId.isNotEmpty()) {
-            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    BusApiClient.apiService.startTripById(tripId)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-                withContext(Dispatchers.Main) {
-                    val fragment = TripDetailsFragment.newInstance(tripId, assignmentId)
-                    (activity as? BusActivity)?.replaceFragment(fragment)
-                }
-            }
-        } else {
-            val fragment = TripDetailsFragment.newInstance(tripId, assignmentId)
-            (activity as? BusActivity)?.replaceFragment(fragment)
         }
     }
 

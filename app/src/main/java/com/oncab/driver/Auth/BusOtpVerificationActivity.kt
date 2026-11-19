@@ -21,12 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.IntentFilter
 import android.util.Log
-import com.google.android.gms.auth.api.phone.SmsRetriever
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.android.gms.common.api.Status
+import androidx.annotation.RequiresApi
+import com.google.firebase.messaging.FirebaseMessaging
 
 class BusOtpVerificationActivity : BaseActivity() {
     private lateinit var binding: ActivityBusOtpVerificationBinding
@@ -39,19 +36,16 @@ class BusOtpVerificationActivity : BaseActivity() {
     ) { permissions ->
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        val foregroundGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions[Manifest.permission.FOREGROUND_SERVICE_LOCATION] ?: false
-        } else {
-            true
-        }
 
-        if ((fineGranted || coarseGranted) && foregroundGranted) {
+        if (fineGranted || coarseGranted) {
             startBusActivity()
         } else {
-            showAlert("Location permission is required before the shuttle app can start tracking.")
+            Toast.makeText(this, "Location permission is recommended for live shuttle tracking.", Toast.LENGTH_SHORT).show()
+            startBusActivity()
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,10 +58,20 @@ class BusOtpVerificationActivity : BaseActivity() {
         val phone = intent.getStringExtra("mobile") ?: ""
         binding.mobileNumber.text = phone
 
-        // Always keep OTP field empty so driver must enter the code manually
         binding.otpView.setText("")
-        // Disable system autofill for OTP field so driver must enter manually
         binding.otpView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+
+        // Fetch FCM Token/Device ID early and store in SharedPreferences like the Cab section
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            if (task.isSuccessful && !task.result.isNullOrEmpty()) {
+                val fcmToken = task.result
+                sharedPreferences.edit()
+                    .putString("fcm_token", fcmToken)
+                    .putString("device_id", fcmToken)
+                    .apply()
+                Log.d("FCM_SHUTTLE_INIT", "FCM Token retrieved and saved: $fcmToken")
+            }
+        }
 
         binding.btnValidate.setOnClickListener {
             val otp = binding.otpView.text.toString().trim()
@@ -80,14 +84,8 @@ class BusOtpVerificationActivity : BaseActivity() {
     }
 
     private fun hasLocationPermission(): Boolean {
-        val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return hasLocation && ContextCompat.checkSelfPermission(this, Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        }
-
-        return hasLocation
     }
 
     private fun requestLocationPermission() {
@@ -96,7 +94,7 @@ class BusOtpVerificationActivity : BaseActivity() {
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions += Manifest.permission.FOREGROUND_SERVICE_LOCATION
+            permissions += Manifest.permission.POST_NOTIFICATIONS
         }
         locationPermissionLauncher.launch(permissions.toTypedArray())
     }
@@ -119,21 +117,27 @@ class BusOtpVerificationActivity : BaseActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val deviceId = sharedPreferences.getString("device_id", "") ?: ""
-                val response = BusApiClient.apiService.verifyLoginOtp(
-                    mapOf(
-                        "mobile" to mobile,
-                        "otp" to otp,
-                        "device_id" to deviceId.ifEmpty { "bus_android_device" }
-                    )
+                val savedDeviceId = sharedPreferences.getString("device_id", "")
+                    ?: sharedPreferences.getString("fcm_token", "")
+                    ?: ""
+
+                val payload = mutableMapOf<String, String>(
+                    "mobile" to mobile,
+                    "otp" to otp
                 )
+
+                if (savedDeviceId.isNotBlank() && savedDeviceId != "token_error" && savedDeviceId != "bus_android_device") {
+                    payload["device_id"] = savedDeviceId
+                }
+
+                val response = BusApiClient.apiService.verifyLoginOtp(payload)
                 val rawBody = if (response.isSuccessful) {
                     response.body()?.string() ?: ""
                 } else {
                     response.errorBody()?.string() ?: ""
                 }
 
-                android.util.Log.d("BusOtpVerification", "Response code: ${response.code()}, body: $rawBody")
+                Log.d("BusOtpVerification", "Response code: ${response.code()}, body: $rawBody")
 
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
@@ -187,12 +191,12 @@ class BusOtpVerificationActivity : BaseActivity() {
                             showAlert(message)
                         }
                     } catch (e: Exception) {
-                        android.util.Log.e("BusOtpVerification", "JSON Parsing error for body: $rawBody", e)
+                        Log.e("BusOtpVerification", "JSON Parsing error for body: $rawBody", e)
                         showAlert("Server response error (HTTP ${response.code()}). Please try again later.")
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("BusOtpVerification", "Network or unexpected exception in verifyOtp", e)
+                Log.e("BusOtpVerification", "Network or unexpected exception in verifyOtp", e)
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
                     val errorMsg = e.localizedMessage ?: "Unknown network error"
